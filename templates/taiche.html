@@ -660,11 +660,9 @@
   <body>
     <header>
       <h1>
-        <a href="/dashboard" style="font-size: 14px; float: right"
-          >📊 Dashboard</a
-        >
+        <span id="navr" style="font-size: 14px; float: right"></span>
         🍎 Robot phân loại trái cây
-        <small>Chín · Chưa chín · Hỏng — ESP32-S3 · 6 DOF · 2 camera</small>
+        <small>Quýt · Táo · Chanh · Không phải quả — ESP32-S3 · 6 DOF · 2 camera</small>
       </h1>
       <div class="conn">
         <label>Cổng COM</label>
@@ -1045,7 +1043,7 @@
 
     <script>
       const $ = (id) => document.getElementById(id);
-      const CAT_ICON = { nguy_hai: "🍂", tai_che: "🍎", khong_tai_che: "🍏" };
+      const CAT_ICON = { quyt: "🍊", tao: "🍎", chanh: "🍋", khong_phai_qua: "🚮" };
       let S = null; // state từ server
       let phase = 1,
         target = null;
@@ -1391,7 +1389,7 @@
         $("phaseHint").innerHTML =
           phase === 1
             ? "Di chuyển cánh tay bằng thanh trượt tới vị trí <b>mở gắp → hạ xuống → kẹp → nâng lên → đưa tới điểm trung chuyển</b>, mỗi vị trí bấm “Lưu vị trí hiện tại”. Kịch bản này dùng cho vùng đã chọn (theo Camera 1)."
-            : "Di chuyển cánh tay tới <b>thùng của nhóm trái cây</b> đã chọn (🍂 Hỏng / 🍎 Chín / 🍏 Chưa chín) rồi mở gắp để thả. Mỗi vị trí bấm “Lưu vị trí hiện tại”. Bước cuối nên quay về an toàn.";
+            : "Di chuyển cánh tay tới <b>thùng của nhóm trái cây</b> đã chọn (🍊 Quýt / 🍎 Táo / 🍋 Chanh / 🚮 Không phải quả) rồi mở gắp để thả. Mỗi vị trí bấm “Lưu vị trí hiện tại”. Bước cuối nên quay về an toàn.";
         const key = curKey();
         const steps = key ? scn[key] || [] : [];
         const label = items.find((x) => x.id === target);
@@ -1672,6 +1670,22 @@
       loadCameras();
       refresh();
       setInterval(refresh, 1200);
+    </script>
+  <script>
+      // Thanh phải: tên người dùng, link trang quản lý (chỉ admin), đăng xuất
+      fetch("/api/me").then((r) => r.json()).then((me) => {
+        const n = document.getElementById("navr");
+        if (me.role === "admin") {
+          const a = document.createElement("a");
+          a.href = "/admin"; a.textContent = "🛠️ Trang quản lý";
+          n.append(a, " · ");
+        }
+        n.append(me.user + " · ");
+        const o = document.createElement("a");
+        o.href = "#"; o.textContent = "Đăng xuất";
+        o.onclick = async (e) => { e.preventDefault(); await fetch("/api/logout", { method: "POST" }); location = "/login"; };
+        n.append(o);
+      });
     </script>
   </body>
 </html>

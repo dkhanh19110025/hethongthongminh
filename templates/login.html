@@ -3,71 +3,304 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Đăng nhập</title>
+    <title>Đăng nhập · Robot phân loại trái cây</title>
     <style>
+      :root {
+        --bg: #0b1220;
+        --card: rgba(22, 31, 50, 0.78);
+        --line: rgba(255, 255, 255, 0.1);
+        --text: #e8edf5;
+        --muted: #9aa8bd;
+        --accent: #fb923c;
+        --accent-2: #34d399;
+        --err: #fca5a5;
+        --focus: #7dd3fc;
+      }
+      * { box-sizing: border-box; }
       body {
-        font-family: sans-serif;
-        background: #0f172a;
-        color: #e2e8f0;
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
         display: grid;
         place-items: center;
-        height: 100vh;
-        margin: 0;
+        padding: 20px;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        color: var(--text);
+        background:
+          radial-gradient(600px 400px at 12% 8%, rgba(251, 146, 60, 0.28), transparent 70%),
+          radial-gradient(640px 440px at 92% 96%, rgba(52, 211, 153, 0.22), transparent 70%),
+          radial-gradient(420px 300px at 85% 10%, rgba(250, 204, 21, 0.12), transparent 70%),
+          var(--bg);
       }
-      form {
-        display: grid;
-        gap: 10px;
-        width: 260px;
+      .card {
+        width: 100%;
+        max-width: 420px;
+        padding: 32px 28px 28px;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
       }
-      input,
-      button {
-        padding: 10px;
-        border-radius: 6px;
-        border: 1px solid #334155;
-        font-size: 15px;
+      .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; }
+      .logo {
+        width: 52px; height: 52px; flex: none;
+        display: grid; place-items: center;
+        border-radius: 15px;
+        background: linear-gradient(135deg, var(--accent), #facc15);
+        color: #1a1204;
       }
-      button {
-        background: #34d399;
-        border: 0;
-        font-weight: 600;
+      h1 { margin: 0; font-size: 19px; line-height: 1.25; }
+      .sub { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+
+      .tabs {
+        display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+        padding: 4px; margin-bottom: 22px;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+      }
+      .tab {
+        display: flex; align-items: center; justify-content: center; gap: 8px;
+        min-height: 44px; padding: 0 10px;
+        border: 0; border-radius: 10px;
+        background: transparent; color: var(--muted);
+        font: inherit; font-weight: 600; font-size: 14px;
         cursor: pointer;
+        transition: background 0.18s, color 0.18s;
       }
-      #m {
-        color: #f87171;
-        min-height: 1.2em;
+      .tab:hover { color: var(--text); }
+      .tab[aria-selected="true"] { background: rgba(255, 255, 255, 0.12); color: var(--text); }
+      .tab svg { width: 18px; height: 18px; }
+
+      .field { margin-bottom: 16px; }
+      label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+      .input-wrap { position: relative; }
+      input {
+        width: 100%; height: 48px; padding: 0 14px;
+        background: rgba(8, 13, 24, 0.7); color: var(--text);
+        border: 1px solid var(--line); border-radius: 12px;
+        font: inherit; font-size: 16px;
+        transition: border-color 0.18s, box-shadow 0.18s;
+      }
+      input::placeholder { color: #66758d; }
+      input:hover { border-color: rgba(255, 255, 255, 0.22); }
+      input:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px rgba(125, 211, 252, 0.25); }
+      .input-wrap input { padding-right: 52px; }
+      .eye {
+        position: absolute; top: 2px; right: 2px;
+        width: 44px; height: 44px;
+        display: grid; place-items: center;
+        border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer;
+      }
+      .eye:hover { color: var(--text); }
+      .eye svg { width: 20px; height: 20px; }
+      #code {
+        height: 58px; text-align: center; font-size: 28px; font-weight: 700;
+        letter-spacing: 0.5em; padding: 0 0 0 0.5em;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .btn {
+        width: 100%; min-height: 48px; margin-top: 4px;
+        display: flex; align-items: center; justify-content: center; gap: 10px;
+        border: 0; border-radius: 12px;
+        background: linear-gradient(135deg, var(--accent), #f59e0b);
+        color: #1a1204; font: inherit; font-size: 15px; font-weight: 700;
+        cursor: pointer;
+        transition: transform 0.12s, filter 0.18s, opacity 0.18s;
+      }
+      .btn:hover { filter: brightness(1.06); }
+      .btn:active { transform: scale(0.985); }
+      .btn[disabled] { opacity: 0.6; cursor: progress; }
+      .btn.admin { background: linear-gradient(135deg, var(--accent-2), #10b981); }
+      .spin {
+        width: 18px; height: 18px; border-radius: 50%;
+        border: 2px solid rgba(26, 18, 4, 0.3); border-top-color: #1a1204;
+        animation: sp 0.7s linear infinite; display: none;
+      }
+      .btn[disabled] .spin { display: block; }
+      @keyframes sp { to { transform: rotate(360deg); } }
+
+      .note {
+        display: flex; gap: 10px; align-items: flex-start;
+        margin: 0 0 16px; padding: 11px 13px;
+        font-size: 13px; line-height: 1.45; color: var(--muted);
+        background: rgba(52, 211, 153, 0.08);
+        border: 1px solid rgba(52, 211, 153, 0.25); border-radius: 12px;
+      }
+      .note svg { width: 18px; height: 18px; flex: none; margin-top: 1px; color: var(--accent-2); }
+      .err { min-height: 20px; margin: 12px 0 0; font-size: 13px; color: var(--err); }
+      .row { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; gap: 8px; }
+      .link {
+        min-height: 44px; padding: 0 6px;
+        border: 0; background: transparent; color: var(--focus);
+        font: inherit; font-size: 14px; cursor: pointer; border-radius: 8px;
+      }
+      .link[disabled] { color: var(--muted); cursor: default; }
+      .link:hover:not([disabled]) { text-decoration: underline; }
+      h2 { margin: 0 0 6px; font-size: 18px; }
+      .lead { margin: 0 0 18px; font-size: 14px; line-height: 1.5; color: var(--muted); }
+      .lead b { color: var(--text); }
+      [hidden] { display: none !important; }
+      :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+      @media (prefers-reduced-motion: reduce) {
+        * { transition: none !important; animation-duration: 0.01ms !important; }
       }
     </style>
   </head>
   <body>
-    <form id="f">
-      <h3>Đăng nhập</h3>
-      <input
-        id="u"
-        placeholder="Tên đăng nhập"
-        autocomplete="username"
-        required
-      />
-      <input
-        id="p"
-        type="password"
-        placeholder="Mật khẩu"
-        autocomplete="current-password"
-        required
-      />
-      <button>Vào</button>
-      <div id="m"></div>
-    </form>
+    <main class="card">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 7c-3-2-8-1-8 5 0 5 3 9 6 9 1 0 1.5-.5 2-.5s1 .5 2 .5c3 0 6-4 6-9 0-6-5-7-8-5z" />
+            <path d="M12 7c0-2 1-4 3-5" />
+          </svg>
+        </div>
+        <div>
+          <h1>Robot phân loại trái cây</h1>
+          <p class="sub">Quýt · Táo · Chanh · Không phải quả</p>
+        </div>
+      </div>
+
+      <!-- Bước 1: tên đăng nhập + mật khẩu -->
+      <form id="f1" novalidate>
+        <div class="tabs" role="tablist" aria-label="Loại tài khoản">
+          <button type="button" class="tab" role="tab" id="tab-user" aria-selected="true" data-tab="user">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 4-6 8-6s8 2 8 6" /></svg>
+            Người dùng
+          </button>
+          <button type="button" class="tab" role="tab" id="tab-admin" aria-selected="false" data-tab="admin">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" /><path d="M9 12l2 2 4-4" /></svg>
+            Admin
+          </button>
+        </div>
+
+        <p class="note" id="adminNote" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></svg>
+          <span>Admin cần thêm <b>mã 6 số</b> gửi về email để xác nhận.</span>
+        </p>
+
+        <div class="field">
+          <label for="u">Tên đăng nhập</label>
+          <input id="u" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Nhập tên đăng nhập" required />
+        </div>
+        <div class="field">
+          <label for="p">Mật khẩu</label>
+          <div class="input-wrap">
+            <input id="p" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu" required />
+            <button type="button" class="eye" id="eye" aria-label="Hiện mật khẩu" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+            </button>
+          </div>
+        </div>
+        <button class="btn" id="go1" type="submit"><span class="spin"></span><span id="go1t">Đăng nhập</span></button>
+        <p class="err" id="e1" role="alert"></p>
+      </form>
+
+      <!-- Bước 2 (chỉ admin): nhập mã email -->
+      <form id="f2" novalidate hidden>
+        <h2>Nhập mã xác nhận</h2>
+        <p class="lead">Đã gửi mã 6 số tới <b id="mail"></b>. Mã có hiệu lực 5 phút.</p>
+        <div class="field">
+          <label for="code">Mã xác nhận</label>
+          <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="••••••" required />
+        </div>
+        <button class="btn admin" id="go2" type="submit"><span class="spin"></span><span>Xác nhận và vào</span></button>
+        <p class="err" id="e2" role="alert"></p>
+        <div class="row">
+          <button type="button" class="link" id="back">← Quay lại</button>
+          <button type="button" class="link" id="resend" disabled>Gửi lại mã</button>
+        </div>
+      </form>
+    </main>
+
     <script>
-      f.onsubmit = async (e) => {
-        e.preventDefault();
-        const r = await fetch("/api/login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username: u.value, password: p.value }),
-        });
-        if (r.ok) location = "/";
-        else m.textContent = (await r.json()).error;
+      const $ = (id) => document.getElementById(id);
+      let tab = "user", pending = "", timer = 0;
+
+      const post = async (url, body) => {
+        const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        return { ok: r.ok, status: r.status, j: await r.json().catch(() => ({})) };
       };
+      const busy = (btn, on) => { btn.disabled = on; };
+
+      function setTab(t) {
+        tab = t;
+        for (const b of document.querySelectorAll(".tab")) b.setAttribute("aria-selected", b.dataset.tab === t);
+        $("adminNote").hidden = t !== "admin";
+        $("go1").classList.toggle("admin", t === "admin");
+        $("go1t").textContent = t === "admin" ? "Tiếp tục · nhận mã email" : "Đăng nhập";
+        $("e1").textContent = "";
+      }
+      document.querySelectorAll(".tab").forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
+      $("tab-user").parentElement.addEventListener("keydown", (e) => {   // mũi tên đổi tab
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight") { setTab(tab === "user" ? "admin" : "user"); $("tab-" + tab).focus(); }
+      });
+
+      $("eye").onclick = () => {
+        const show = $("p").type === "password";
+        $("p").type = show ? "text" : "password";
+        $("eye").setAttribute("aria-pressed", show);
+        $("eye").setAttribute("aria-label", show ? "Ẩn mật khẩu" : "Hiện mật khẩu");
+      };
+
+      function countdown(sec) {
+        clearInterval(timer);
+        const btn = $("resend");
+        btn.disabled = true;
+        const tick = () => {
+          if (sec <= 0) { clearInterval(timer); btn.disabled = false; btn.textContent = "Gửi lại mã"; return; }
+          btn.textContent = "Gửi lại sau " + sec + "s"; sec--;
+        };
+        tick(); timer = setInterval(tick, 1000);
+      }
+      function showStep(n) {
+        $("f1").hidden = n !== 1; $("f2").hidden = n !== 2;
+        if (n === 2) { $("code").value = ""; $("e2").textContent = ""; $("code").focus(); }
+        else { clearInterval(timer); $("u").focus(); }
+      }
+
+      $("f1").onsubmit = async (e) => {
+        e.preventDefault();
+        const username = $("u").value.trim(), password = $("p").value;
+        if (!username || !password) { $("e1").textContent = "Vui lòng nhập tên đăng nhập và mật khẩu"; return; }
+        $("e1").textContent = ""; busy($("go1"), true);
+        try {
+          const r = await post("/api/login", { username, password, tab });
+          if (!r.ok) { $("e1").textContent = r.j.error || "Đăng nhập thất bại"; return; }
+          if (r.j.step === "otp") {
+            pending = r.j.pending; $("mail").textContent = r.j.email || "email admin";
+            showStep(2); countdown(30);
+          } else location = r.j.role === "admin" ? "/admin" : "/";
+        } catch { $("e1").textContent = "Không kết nối được máy chủ"; }
+        finally { busy($("go1"), false); }
+      };
+
+      $("code").oninput = () => { $("code").value = $("code").value.replace(/\D/g, "").slice(0, 6); };
+      $("f2").onsubmit = async (e) => {
+        e.preventDefault();
+        const code = $("code").value;
+        if (code.length !== 6) { $("e2").textContent = "Mã gồm 6 chữ số"; return; }
+        $("e2").textContent = ""; busy($("go2"), true);
+        try {
+          const r = await post("/api/login/verify", { pending, code });
+          if (r.ok) { location = "/admin"; return; }
+          $("e2").textContent = r.j.error || "Mã không đúng";
+          if (r.status === 410) setTimeout(() => showStep(1), 1800);   // hết hạn / sai quá nhiều
+        } catch { $("e2").textContent = "Không kết nối được máy chủ"; }
+        finally { busy($("go2"), false); }
+      };
+      $("resend").onclick = async () => {
+        $("e2").textContent = "";
+        const r = await post("/api/login/resend", { pending });
+        $("e2").style.color = r.ok ? "var(--accent-2)" : "";
+        $("e2").textContent = r.ok ? "Đã gửi lại mã mới" : r.j.error || "Không gửi lại được";
+        if (r.ok) countdown(30);
+      };
+      $("back").onclick = () => showStep(1);
     </script>
   </body>
 </html>

@@ -1,5 +1,5 @@
 /*
- * robot_teaching_web.ino  -  ESP32-S3 | Robot phan loai rac: canh tay 6 bac + bang tai BTS7960 + cam bien LM393
+ * robot_teaching_web.ino  -  ESP32-S3 | Robot phan loai trai cay (quyt / tao / chanh / khong phai qua): canh tay 6 bac + bang tai BTS7960 + cam bien LM393
  *
  * Phan cung:
  *   PCA9685 (0x40)  SDA=GPIO8  SCL=GPIO9 -> CA 6 servo (Base, Shoulder, Elbow, Wrist, Tool Rotate, Gripper)
@@ -12,13 +12,12 @@
  * Dac diem:
  *   - Khong dung delay() chan: canh tay chay bang bo dem thoi gian, lenh STOP dung duoc NGAY giua chung.
  *   - Bang kenh PCA chinh duoc luc chay (SETMAP), nhung se ve mac dinh khi board khoi dong lai;
- *     server taiche.py luu bang kenh va tu gui lai moi khi ket noi / khi board bao READY.
+ *     server traicay.py luu bang kenh va tu gui lai moi khi ket noi / khi board bao READY.
  *
- * Giao thuc (moi lenh 1 dong, ket thuc 
-):
+ * Giao thuc (moi lenh 1 dong, ket thuc bang ky tu xuong dong):
  *   ESP32 -> PC : READY, STATE:<..>, SENSOR:BLOCK|CLEAR, DETECT, DONE, RUN_START:n, RUN_END, STEP:i/n,
  *                 POS:a,b,c,d,e,f, MAP:.., PONG, LOG:<..>, ERROR:<..>, ...
- *   PC -> ESP32 : PING | SERVO:<1..6>:<goc> | HOME | SETHOME:a,b,c,d,e,f|ms | GETHOME | GETPOS
+ *   PC -> ESP32 : PING (moi 2s; mat > 6s thi ESP32 dung bang tai, bao LINK_LOST) | SERVO:<1..6>:<goc> | HOME | SETHOME:a,b,c,d,e,f|ms | GETHOME | GETPOS
  *                 RUN:<b1>|<b2>|.. | RUNHOLD:<..> | STOP | NO_DETECT | RELEASE_OBJECT
  *                 SETMAP:c0,c1,c2,c3,c4,c5 | GETMAP     (servo 1..6 -> kenh PCA 0..15, khong trung nhau)
  *                 BELT:START|STOP|DIR:FWD|REV|SPEED:<0..100>|DUTY:<0..255>|STATUS|PID:kp,ki,kd
@@ -89,7 +88,12 @@ bool detectionTimeoutReported = false;
 uint32_t beltResumeAtMs = 0;              // != 0: bat lai belt sau thoi diem nay
 const uint32_t SENSOR_DEBOUNCE_MS = 80;
 const uint32_t HOLD_MIN_MS = 2000;        // giu belt toi thieu truoc khi nhan NO_DETECT
-const uint32_t DETECT_TIMEOUT_MS = 30000;
+// ---- Giam sat ket noi PC: server gui PING moi 2 giay; mat > LINK_TIMEOUT_MS thi dung bang tai ----
+const uint32_t LINK_TIMEOUT_MS = 6000;
+uint32_t lastRxMs = 0;
+bool linkSeen = false;                    // da nhan it nhat 1 byte tu PC (chua co PC thi chua canh bao)
+bool linkLost = false;
+const uint32_t DETECT_TIMEOUT_MS = 45000;   // > thoi gian nhan dien toi da cua server (3 lan thu x 3 lan VERIFY ~ 35 giay)
 
 // ---- Chuyen dong (non-blocking) ----
 struct Motion {
@@ -660,6 +664,17 @@ static void detectWatchdog() {
   }
 }
 
+// Mat PC (treo / rut cap / tat server): dung bang tai de vat khong tiep tuc vao. Kich ban dang chay van chay not
+// (khong bo roi vat giua chung); vat dang giu tai cam bien thi nha bang nut 'Bo qua' khi PC ket noi lai.
+static void linkWatchdog() {
+  if (!linkSeen || linkLost || millis() - lastRxMs < LINK_TIMEOUT_MS) return;
+  linkLost = true;
+  setConveyor(false);
+  beltResumeAtMs = 0;
+  errorMsg("Mat ket noi PC - da dung bang tai");
+  sendMsg("STATE:LINK_LOST");
+}
+
 // ============================== SETUP / LOOP ==============================
 static void i2cScan() {
   String found = "";
@@ -674,7 +689,7 @@ void setup() {
   Serial.setRxBufferSize(1024);
   Serial.begin(115200);
   delay(300);
-  Serial.println("\n=== ESP32-S3 Robot phan loai rac (firmware viet lai) ===");
+  Serial.println("\n=== ESP32-S3 Robot phan loai trai cay ===");
 
   Wire.begin(SDA_PIN, SCL_PIN);
   Wire.setClock(400000); 
@@ -722,6 +737,13 @@ void loop() {
   // 1) Doc UART khong chan; xu ly toi da moi dong ngay khi du
   while (Serial.available()) {
     char c = (char)Serial.read();
+    lastRxMs = millis();
+    linkSeen = true;
+    if (linkLost) {
+      linkLost = false;
+      sendMsg("LINK:OK");
+      logMsg("PC ket noi lai - bang tai van dung, bam Start de chay lai");
+    }
     if (c == '\n') {
       rxBuf[rxLen] = 0;
       String cmd(rxBuf);
@@ -741,9 +763,10 @@ void loop() {
   beltUpdate();
   if (beltResumeAtMs && (int32_t)(millis() - beltResumeAtMs) >= 0) {
     beltResumeAtMs = 0;
-    if (!conveyorBlockedBySensor) setConveyor(true);
+    if (!conveyorBlockedBySensor && !linkLost) setConveyor(true);
   }
   detectWatchdog();
+  linkWatchdog();
   checkSensor();
 
   delay(1);

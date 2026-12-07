@@ -2,7 +2,6 @@
 Ket noi qua bien moi truong DATABASE_URL, vi du: postgresql://postgres:MATKHAU@localhost:5432/taiche
 """
 import os
-import secrets
 from contextlib import closing
 
 import psycopg2
@@ -18,6 +17,8 @@ if os.path.exists(_ENV):                       # doc KEY=VALUE tu file .env (kho
 
 DSN = os.environ.get("DATABASE_URL", "postgresql://postgres@localhost:5432/taiche")
 ROLES = ("admin", "viewer")
+# Tai khoan co dinh (viewer = "nguoi dung"). Admin con phai nhap ma gui ve email.
+FIXED_USERS = (("duykhanh", "123456789", "admin"), ("nhom6", "123456789", "viewer"))
 IntegrityError = psycopg2.IntegrityError
 _COLS = ("id, to_char(ts,'YYYY-MM-DD HH24:MI:SS') AS ts, category, model_class, zone, conf, e, "
          'r AS "R", action, result')
@@ -34,10 +35,10 @@ def init():
     """Tao bang neu chua co (giong schema.sql). Database 'taiche' phai tao san trong pgAdmin."""
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "schema.sql"), encoding="utf-8") as f:
         _run(f.read())
-    if not _run("SELECT 1 FROM users LIMIT 1"):
-        pw = secrets.token_urlsafe(9)
-        add_user("admin", pw, "admin")
-        print(f"[DB] Tạo tài khoản admin lần đầu. Mật khẩu (chỉ hiện một lần): {pw}")
+    for name, pw, role in FIXED_USERS:          # tai khoan co dinh: moi lan khoi dong dat lai dung mat khau nay
+        _run("INSERT INTO users(username,pw_hash,role) VALUES(%s,%s,%s) "
+             "ON CONFLICT (username) DO UPDATE SET pw_hash=EXCLUDED.pw_hash, role=EXCLUDED.role",
+             (name, generate_password_hash(pw), role))
 
 
 def add_user(username, password, role):
@@ -77,13 +78,28 @@ def list_events(limit=100, category=None, action=None, since=None, until=None):
     return _run(sql, (*args, limit))
 
 
-def stats():
-    one = lambda sql: _run(sql)[0]
-    return {"by_category": _run("SELECT category, COUNT(*)::int n FROM events GROUP BY category"),
-            "by_action": _run("SELECT action, COUNT(*)::int n FROM events GROUP BY action"),
-            "by_day": _run("SELECT * FROM (SELECT ts::date::text AS day, COUNT(*)::int n FROM events "
-                           "GROUP BY 1 ORDER BY 1 DESC LIMIT 14) t ORDER BY day"),
-            "total": one("SELECT COUNT(*)::int n FROM events")["n"],
-            "picked_done": one("SELECT COUNT(*)::int n FROM events WHERE result='done'")["n"],
-            "avg_conf": one("SELECT ROUND(AVG(conf)::numeric,3)::float v FROM events")["v"],
-            "avg_R": one("SELECT ROUND(AVG(r)::numeric,1)::float v FROM events")["v"]}
+def stats(since=None, until=None):
+    """Thong ke (co the loc theo ngay YYYY-MM-DD, until gom ca ngay cuoi)."""
+    conds, args = [], []
+    if since:
+        conds.append("ts >= %s::date")
+        args.append(since)
+    if until:
+        conds.append("ts < %s::date + 1")
+        args.append(until)
+
+    def where(extra=None):
+        c = conds + ([extra] if extra else [])
+        return " WHERE " + " AND ".join(c) if c else ""
+
+    DONE = "result='done'"
+    many = lambda sql: _run(sql, args)
+    one = lambda sql: _run(sql, args)[0]
+    return {"by_category": many(f"SELECT category, COUNT(*)::int n FROM events{where()} GROUP BY category"),
+            "by_action": many(f"SELECT action, COUNT(*)::int n FROM events{where()} GROUP BY action"),
+            "by_day": many("SELECT * FROM (SELECT ts::date::text AS day, COUNT(*)::int n FROM events"
+                           f"{where()} GROUP BY 1 ORDER BY 1 DESC LIMIT 14) t ORDER BY day"),
+            "total": one(f"SELECT COUNT(*)::int n FROM events{where()}")["n"],
+            "picked_done": one(f"SELECT COUNT(*)::int n FROM events{where(DONE)}")["n"],
+            "avg_conf": one(f"SELECT ROUND(AVG(conf)::numeric,3)::float v FROM events{where()}")["v"],
+            "avg_R": one(f"SELECT ROUND(AVG(r)::numeric,1)::float v FROM events{where()}")["v"]}

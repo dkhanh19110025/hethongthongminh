@@ -18,9 +18,12 @@ import cv2
 import numpy as np
 import serial
 import serial.tools.list_ports
+import hmac
 import secrets
+import smtplib
+from email.message import EmailMessage
 
-from flask import Flask, Response, jsonify, redirect, render_template, request
+from flask import Flask, Response, g, jsonify, redirect, render_template, request
 
 import db
 
@@ -54,28 +57,25 @@ MAX_RUN_PAYLOAD = 740          # firmware ESP32 moi doc duoc lenh toi 767 ky tu 
 #   id             nhan hien thi     mau BGR (ve tren video)  mau web
 # ----------------------------------------------------------------------------
 CATEGORIES = [
-    ("nguy_hai",      "Hỏng",          (68, 68, 239),    "#f87171"),
-    ("tai_che",       "Chín",           (94, 197, 34),    "#34d399"),
-    ("khong_tai_che", "Chưa chín",      (184, 163, 148),  "#94a3b8"),
+    ("quyt",           "Quýt",             (0, 140, 255),   "#fb923c"),
+    ("tao",            "Táo",              (68, 68, 239),   "#f87171"),
+    ("chanh",          "Chanh",            (0, 220, 230),   "#facc15"),
+    ("khong_phai_qua", "Không phải quả",   (184, 163, 148), "#94a3b8"),   # vat la -> gap bo (kich ban place_khong_phai_qua)
 ]
 CATEGORY_IDS = [c[0] for c in CATEGORIES]
 CATEGORY_LABEL = {c[0]: c[1] for c in CATEGORIES}
 CATEGORY_BGR = {c[0]: c[2] for c in CATEGORIES}
-DEFAULT_CATEGORY = "khong_tai_che"
+DEFAULT_CATEGORY = "khong_phai_qua"
 
-# Model YOLO co the co nhieu lop chi tiet (pin, chai nhua, giay, thuc an...).
-# Moi lop duoc xep vao 1 trong 3 nhom: tu doan theo ten, sau do chinh duoc tren web.
-_KW_KHONG = ["khong_tai_che", "ktaiche", "non_recycl", "nonrecycl", "organic", "food", "thuc_an", "huu_co",
-             "trash", "rac_thai", "other", "loi", "error", "defect", "reject", "general"]
-_KW_NGUY = ["nguy_hai", "nguyhai", "hazard", "battery", "batteries", "pin", "bong_den", "bulb", "lamp",
-            "hoa_chat", "chemical", "thuoc", "medicine", "medical", "syringe", "kim_tiem",
-            "son", "paint", "dien_tu", "ewaste", "e_waste", "electronic", "aerosol"]
-_KW_TAI = ["tai_che", "recycl", "plastic", "nhua", "paper", "giay", "carton", "cardboard",
-           "metal", "kim_loai", "lon", "can", "glass", "thuy_tinh", "chai", "bottle", "nhom"]
+# Ten lop cua model -> nhom (tu doan theo ten, sau do chinh duoc tren web).
+_KW_KHONG = ["khong_phai", "non_fruit", "not_fruit", "vat_la", "foreign", "object", "non_food", "other", "khac"]
+_KW_FRUIT = [("quyt", ["quyt", "mandarin", "tangerine", "orange", "cam"]),
+             ("tao", ["tao", "apple"]),
+             ("chanh", ["chanh", "lemon", "lime"])]
 
 
 def guess_category(model_class: str) -> str:
-    """Doan nhom rac tu ten lop cua model (dung khi chua chinh tren web)."""
+    """Doan nhom tu ten lop cua model (dung khi chua chinh tren web)."""
     n = re.sub(r"[^a-z0-9]+", "_", model_class.lower()).strip("_")
     if n in CATEGORY_IDS:
         return n
@@ -84,12 +84,11 @@ def guess_category(model_class: str) -> str:
     def hit(kws):
         return any((k in tokens) if len(k) <= 4 else (k in n) for k in kws)
 
-    if hit(_KW_KHONG):          # xet truoc vi "khong_tai_che" chua chu "tai_che"
-        return "khong_tai_che"
-    if hit(_KW_NGUY):
-        return "nguy_hai"
-    if hit(_KW_TAI):
-        return "tai_che"
+    if hit(_KW_KHONG):          # xet truoc de "khong_phai_qua" khong bi nham
+        return "khong_phai_qua"
+    for cat, kws in _KW_FRUIT:
+        if hit(kws):
+            return cat
     return DEFAULT_CATEGORY
 
 
@@ -220,7 +219,7 @@ def merged_payload(pick, place):
 # Cuối cùng: R >= R_PICK -> PICK | R >= R_VERIFY -> VERIFY | còn lại -> REJECT
 #
 # Đầu vào:
-#   conf : độ tin cậy trung bình của YOLO (gộp cả 2 camera) cho nhóm rác thắng phiếu (0..1)
+#   conf : độ tin cậy trung bình của YOLO (gộp cả 2 camera) cho nhóm trái cây thắng phiếu (0..1)
 #   e    : độ lệch tâm của vật so với TÂM VÙNG GẮP (camera 1) (0 = đúng tâm, 1 = sát biên vùng)
 # Đầu ra:
 #   R    : điểm sẵn sàng gắp 0..100  -> hành động PICK / VERIFY / REJECT
@@ -373,7 +372,7 @@ def load_model():
 
 
 def category_of(model_class: str) -> str:
-    """Lớp của model -> nhóm rác (ưu tiên cấu hình trên web, sau đó đoán theo tên)."""
+    """Lớp của model -> nhóm trái cây (ưu tiên cấu hình trên web, sau đó đoán theo tên)."""
     cat = config.get("class_map", {}).get(model_class)
     return cat if cat in CATEGORY_IDS else guess_category(model_class)
 
@@ -498,6 +497,8 @@ class SerialConnection:
 
 
 serial_conn: Optional[SerialConnection] = None
+last_pong = 0.0                      # thoi diem gan nhat ESP32 tra loi PING
+HEARTBEAT_S = 2.0                    # gui PING moi 2 giay; firmware dung bang tai neu mat > 6 giay
 serial_lock = threading.Lock()
 logs = deque(maxlen=250)
 
@@ -695,7 +696,6 @@ def list_cameras(max_index: int = 6) -> List[Dict[str, Any]]:
 inference_lock = threading.Lock()
 last_det_lock = threading.Lock()
 last_det: Dict[int, Dict[str, Any]] = {s: {"boxes": [], "ts": 0.0} for s in CAM_SLOTS}
-HAZARD_TIE_MARGIN = 0.85        # Nguy hai thang neu diem >= 85% diem nhom dan dau (thien ve an toan)
 FOOT_FRAC = 0.20                 # diem tinh vung gap = canh duoi o - 20% chieu cao o (chan vat tren bang tai)
 MIN_BOX_AREA, MAX_BOX_AREA = 0.002, 0.70     # ti le dien tich so voi khung hinh
 
@@ -789,19 +789,16 @@ def run_detection(timeout_s: float = 3.5, want: int = 5) -> Dict[str, Any]:
 
     allv = s1 + s2
     votes = Counter(s["cat"] for s in allv)
-    # Chon nhom: cong DO TIN CAY cua tung phieu (phieu chac hon nang hon). Neu 2 nhom sat nhau
-    # (nhom Nguy hai >= 85% diem cua nhom dan dau) thi UU TIEN Nguy hai: bo nham rac nguy hai nguy hiem hon.
+    # Chon nhom: cong DO TIN CAY cua tung phieu (phieu chac hon nang hon).
     score: Dict[str, float] = {}
     for sm in allv:
         score[sm["cat"]] = score.get(sm["cat"], 0.0) + sm["conf"]
     winner = max(score, key=score.get)
-    if "nguy_hai" in score and winner != "nguy_hai" and score["nguy_hai"] >= HAZARD_TIE_MARGIN * score[winner]:
-        winner = "nguy_hai"
     nwin = votes[winner]
     agree = nwin / float(len(allv))
     votes_cam = {1: dict(Counter(x["cat"] for x in s1)), 2: dict(Counter(x["cat"] for x in s2))}
     if agree < float(config.get("min_agree", 0.5)):
-        return {"ok": False, "reason": "Các frame / 2 camera không thống nhất nhóm rác ("
+        return {"ok": False, "reason": "Các frame / 2 camera không thống nhất nhóm trái cây ("
                 + ", ".join(f"{CATEGORY_LABEL[k]} {v}" for k, v in votes.items()) + ")",
                 "votes": dict(votes), "votes_cam": votes_cam}
     chosen = [s for s in allv if s["cat"] == winner]
@@ -1055,7 +1052,20 @@ def handle_done():
         reset_job()
 
 
+def heartbeat_thread():
+    """Gui PING deu dan khi da ket noi; neu server treo / ngat ket noi, firmware tu dung bang tai."""
+    while True:
+        time.sleep(HEARTBEAT_S)
+        conn = serial_conn
+        if conn is not None and conn.is_open:
+            conn.send("PING")
+
+
 def on_esp32_message(line: str):
+    global last_pong
+    if line == "PONG":                  # nhip tim: khong ghi log cho do day
+        last_pong = time.time()
+        return
     if not (line.startswith("LOG:") or line.startswith("STEP:")):
         add_log("RX", line)
     if line == "READY":                 # board vua khoi dong -> dat lai kenh PCA da luu
@@ -1088,21 +1098,23 @@ def fail(msg: str, code: int = 400):
 
 # ---- Dang nhap + phan quyen: admin = moi thao tac; viewer = chi xem (GET) ----
 SESSION_TTL = 12 * 3600
+ADMIN_ONLY = ("/admin", "/dashboard", "/api/users", "/api/events", "/api/stats-db")   # chi admin (khop theo tien to)
 sessions: Dict[str, Dict[str, Any]] = {}      # shortcut: trong bo nho, mat khi khoi dong lai server
 
 
 @app.before_request
 def guard():
     p = request.path
-    if p in ("/login", "/api/login"):
+    if p in ("/login", "/api/login", "/api/login/verify", "/api/login/resend"):
         return None
     s = sessions.get(request.cookies.get("token", ""))
     if not s or s["exp"] < time.time():
         if p.startswith(("/api/", "/video")):
             return fail("Chưa đăng nhập", 401)
         return redirect("/login")
-    if request.method != "GET" and s["role"] != "admin" and p != "/api/logout":
-        return fail("Không đủ quyền (tài khoản chỉ xem)", 403)
+    g.sess = s
+    if s["role"] != "admin" and p.startswith(ADMIN_ONLY):    # "nguoi dung" dung trang dieu khien, khong vao trang quan ly
+        return fail("Chỉ admin mới dùng được", 403) if p.startswith("/api/") else redirect("/")
     return None
 
 
@@ -1111,17 +1123,113 @@ def login_page():
     return render_template("login.html")
 
 
-@app.route("/api/login", methods=["POST"])
-def api_login():
-    d = request.get_json(silent=True) or {}
-    role = db.check_login(str(d.get("username", "")), str(d.get("password", "")))
-    if not role:
-        return fail("Sai tên đăng nhập hoặc mật khẩu", 401)
+# ---- Admin phai nhap ma 6 so gui ve email (ADMIN_EMAIL) moi vao duoc; "nguoi dung" (viewer) dang nhap thuong ----
+OTP_TTL, OTP_MAX_TRIES, OTP_RESEND_S = 300, 5, 30
+otp_pending: Dict[str, Dict[str, Any]] = {}      # trong bo nho, het han sau 5 phut
+
+
+def send_admin_otp(code: str) -> None:
+    """Gui ma ve ADMIN_EMAIL qua SMTP (cau hinh trong .env). Loi cau hinh -> RuntimeError."""
+    env = os.environ.get
+    user, pw, to = env("SMTP_USER", ""), env("SMTP_PASS", ""), env("ADMIN_EMAIL", "")
+    if not (user and pw and to):
+        raise RuntimeError("Chưa cấu hình email: điền SMTP_USER, SMTP_PASS, ADMIN_EMAIL trong file .env")
+    msg = EmailMessage()
+    msg["Subject"], msg["From"], msg["To"] = "Mã đăng nhập Admin - Robot phân loại trái cây", user, to
+    msg.set_content(f"Mã đăng nhập Admin của bạn: {code}\n\nMã có hiệu lực {OTP_TTL // 60} phút. "
+                    "Nếu không phải bạn đăng nhập, hãy bỏ qua email này và đổi mật khẩu.")
+    host, port = env("SMTP_HOST", "smtp.gmail.com"), int(env("SMTP_PORT", "587"))
+    if port == 465:
+        with smtplib.SMTP_SSL(host, port, timeout=15) as srv:
+            srv.login(user, pw)
+            srv.send_message(msg)
+    else:
+        with smtplib.SMTP(host, port, timeout=15) as srv:
+            srv.starttls()
+            srv.login(user, pw)
+            srv.send_message(msg)
+
+
+def _issue_otp(pending: str, username: str) -> Optional[str]:
+    """Tao + gui ma. Tra ve None neu OK, nguoc lai thong bao loi."""
+    code = f"{secrets.randbelow(10 ** 6):06d}"
+    try:
+        send_admin_otp(code)
+    except RuntimeError as ex:
+        return str(ex)
+    except Exception as ex:
+        print(f"[Email] Lỗi gửi mã: {ex}")
+        return "Không gửi được email (kiểm tra SMTP_USER / SMTP_PASS trong .env, Gmail cần Mật khẩu ứng dụng)"
+    now = time.time()
+    for k in [k for k, v in otp_pending.items() if v["exp"] < now]:
+        otp_pending.pop(k, None)
+    otp_pending[pending] = {"user": username, "code": code, "exp": now + OTP_TTL, "tries": 0, "sent": now}
+    return None
+
+
+def _mask_email(e: str) -> str:
+    name, _, dom = e.partition("@")
+    return (name[:1] + "***@" + dom) if dom else ""
+
+
+def _start_session(user: str, role: str):
     token = secrets.token_urlsafe(32)
-    sessions[token] = {"user": d["username"], "role": role, "exp": time.time() + SESSION_TTL}
+    sessions[token] = {"user": user, "role": role, "exp": time.time() + SESSION_TTL}
     resp = jsonify({"success": True, "role": role})
     resp.set_cookie("token", token, max_age=SESSION_TTL, httponly=True, samesite="Strict")
     return resp
+
+
+@app.route("/api/login", methods=["POST"])
+def api_login():
+    d = request.get_json(silent=True) or {}
+    name = str(d.get("username", "")).strip()
+    role = db.check_login(name, str(d.get("password", "")))
+    if not role:
+        return fail("Sai tên đăng nhập hoặc mật khẩu", 401)
+    if d.get("tab") == "admin":
+        if role != "admin":
+            return fail("Tài khoản này không phải admin", 403)
+        pending = secrets.token_urlsafe(24)
+        err = _issue_otp(pending, name)
+        if err:
+            return fail(err, 502)
+        return jsonify({"success": True, "step": "otp", "pending": pending,
+                        "email": _mask_email(os.environ.get("ADMIN_EMAIL", ""))})
+    if role == "admin":                   # admin khong duoc vao bang tab thuong (se bo qua ma email)
+        return fail("Admin phải đăng nhập ở tab Admin (cần mã gửi về email)", 403)
+    return _start_session(name, role)
+
+
+@app.route("/api/login/verify", methods=["POST"])
+def api_login_verify():
+    d = request.get_json(silent=True) or {}
+    key = str(d.get("pending", ""))
+    p = otp_pending.get(key)
+    if not p or p["exp"] < time.time():
+        otp_pending.pop(key, None)
+        return fail("Mã đã hết hạn, hãy đăng nhập lại", 410)
+    p["tries"] += 1
+    if p["tries"] > OTP_MAX_TRIES:
+        otp_pending.pop(key, None)
+        return fail("Nhập sai quá nhiều lần, hãy đăng nhập lại", 410)
+    if not hmac.compare_digest(p["code"], str(d.get("code", "")).strip()):
+        return fail(f"Mã không đúng (còn {OTP_MAX_TRIES - p['tries']} lần thử)", 401)
+    otp_pending.pop(key, None)
+    return _start_session(p["user"], "admin")
+
+
+@app.route("/api/login/resend", methods=["POST"])
+def api_login_resend():
+    key = str((request.get_json(silent=True) or {}).get("pending", ""))
+    p = otp_pending.get(key)
+    if not p or p["exp"] < time.time():
+        return fail("Phiên đã hết hạn, hãy đăng nhập lại", 410)
+    wait = OTP_RESEND_S - (time.time() - p["sent"])
+    if wait > 0:
+        return fail(f"Chờ {int(wait) + 1} giây rồi gửi lại", 429)
+    err = _issue_otp(key, p["user"])
+    return fail(err, 502) if err else ok()
 
 
 @app.route("/api/logout", methods=["POST"])
@@ -1143,13 +1251,18 @@ def api_add_user():
     return ok()
 
 
+def _dates():
+    since, until = request.args.get("since") or None, request.args.get("until") or None
+    date = re.compile(r"\d{4}-\d{2}-\d{2}")
+    if any(v and not date.fullmatch(v) for v in (since, until)):
+        raise ValueError("since/until phải dạng YYYY-MM-DD")
+    return since, until
+
+
 def _query_events(max_limit: int):
     a = request.args
     n = max(1, min(max_limit, int(a.get("limit", 100))))
-    date = re.compile(r"\d{4}-\d{2}-\d{2}")
-    since, until = a.get("since") or None, a.get("until") or None
-    if any(v and not date.fullmatch(v) for v in (since, until)):
-        raise ValueError("since/until phải dạng YYYY-MM-DD")
+    since, until = _dates()
     return db.list_events(n, a.get("category") or None, a.get("action") or None, since, until)
 
 
@@ -1181,12 +1294,27 @@ def api_events_csv():
 
 @app.route("/dashboard")
 def dashboard_page():
-    return render_template("dashboard.html")
+    return redirect("/admin#dash")
 
 
 @app.route("/api/stats-db")
 def api_stats_db():
-    return jsonify(db.stats())
+    try:
+        return jsonify(db.stats(*_dates()))
+    except ValueError as ex:
+        return fail(str(ex))
+
+
+@app.route("/api/me")
+def api_me():
+    return jsonify({"user": g.sess["user"], "role": g.sess["role"]})
+
+
+@app.route("/admin")
+def admin_page():
+    if g.sess["role"] != "admin":
+        return redirect("/dashboard")
+    return render_template("admin.html")
 
 
 @app.route("/")
@@ -1226,6 +1354,7 @@ def api_state():
     conn = serial_conn
     return jsonify({
         "connected": bool(conn and conn.is_open),
+        "esp_alive": bool(conn and conn.is_open and time.time() - last_pong < 3 * HEARTBEAT_S),
         "port": conn.port if conn else None,
         "cameras": {str(s): {"target": cams[s].target, "open": cams[s].open_index} for s in CAM_SLOTS},
         "model_ready": model is not None,
@@ -1450,7 +1579,7 @@ def api_scn_play_both():
     if zone not in ZONE_IDS:
         return fail("Vùng gắp không hợp lệ")
     if cat not in CATEGORY_IDS:
-        return fail("Nhóm rác không hợp lệ")
+        return fail("Nhóm trái cây không hợp lệ")
     with _scn_lock:
         pick = scenarios.get(pick_key(zone), [])
         place = scenarios.get(place_key(cat), [])
@@ -1529,7 +1658,7 @@ def api_class_map():
     if cls not in model_names.values():
         return fail("Lớp không có trong model")
     if cat not in CATEGORY_IDS:
-        return fail("Nhóm rác không hợp lệ")
+        return fail("Nhóm trái cây không hợp lệ")
     config.setdefault("class_map", {})[cls] = cat
     _save_json(CONFIG_FILE, config)
     add_log("SYS", f"Lớp '{cls}' -> nhóm '{CATEGORY_LABEL[cat]}'")
@@ -1573,6 +1702,7 @@ def main():
     for w in cams.values():
         threading.Thread(target=w.run, daemon=True).start()
     threading.Thread(target=live_detect_thread, daemon=True).start()
+    threading.Thread(target=heartbeat_thread, daemon=True).start()
     print(f"Mở trình duyệt: http://localhost:{SERVER_PORT}")
     app.run(host=SERVER_HOST, port=SERVER_PORT, debug=False, threaded=True)
 

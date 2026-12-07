@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Quản lý · Robot phân loại trái cây</title>
+    <link rel="stylesheet" href="/static/ui.css" />
+  </head>
+  <body>
+    <header class="top">
+      <h1>🛠️ Trang quản lý</h1>
+      <div class="who">
+        <a class="btn" href="/">🤖 Điều khiển robot</a>
+        <span id="who"></span><button id="out">Đăng xuất</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <nav class="nav" aria-label="Chức năng quản lý">
+        <button data-sec="dash">📊 Dashboard</button>
+        <button data-sec="cat">🗂️ Quản lý danh mục</button>
+        <button data-sec="dev">🔌 Quản lý thiết bị</button>
+        <button data-sec="his">🕘 Lịch sử</button>
+        <button data-sec="rep">📄 Báo cáo</button>
+      </nav>
+
+      <main>
+        <div class="msg" id="msg" role="status"></div>
+
+        <!-- Dashboard -->
+        <section id="sec-dash" hidden>
+          <h2>Dashboard</h2>
+          <div class="kpis" id="kpis"></div>
+          <div class="cols">
+            <div class="card"><h3>Theo nhóm</h3><div id="byCat"></div></div>
+            <div class="card"><h3>Theo quyết định</h3><div id="byAct"></div></div>
+            <div class="card"><h3>14 ngày gần nhất</h3><div id="byDay"></div></div>
+          </div>
+        </section>
+
+        <!-- Danh mục -->
+        <section id="sec-cat" hidden>
+          <h2>Quản lý danh mục</h2>
+          <div class="card tw"><table id="catTbl"></table></div>
+          <h2 style="margin-top: 20px">Lớp của model → nhóm</h2>
+          <p class="muted">Chọn nhóm cho từng lớp mà model YOLO nhận ra. Lưu ngay khi đổi.</p>
+          <div class="card tw"><table id="clsTbl"></table></div>
+        </section>
+
+        <!-- Thiết bị -->
+        <section id="sec-dev" hidden>
+          <h2>Quản lý thiết bị</h2>
+          <div class="card tw"><table id="devTbl"></table></div>
+          <p class="muted">Kết nối cổng COM, chọn camera và điều khiển robot ở trang <a href="/">Điều khiển robot</a>.</p>
+        </section>
+
+        <!-- Lịch sử -->
+        <section id="sec-his" hidden>
+          <h2>Lịch sử</h2>
+          <div class="filters">
+            <select id="fc" aria-label="Nhóm"><option value="">Mọi nhóm</option></select>
+            <select id="fa" aria-label="Quyết định"><option value="">Mọi quyết định</option><option>PICK</option><option>VERIFY</option><option>REJECT</option></select>
+            <input type="date" id="fs" aria-label="Từ ngày" /><input type="date" id="fu" aria-label="Đến ngày" />
+            <button id="go" class="btn primary">Lọc</button>
+            <button id="csvH" class="btn">⬇ Tải CSV</button>
+          </div>
+          <div class="card tw"><table id="evTbl"></table></div>
+        </section>
+
+        <!-- Báo cáo -->
+        <section id="sec-rep" hidden>
+          <h2>Báo cáo</h2>
+          <div class="filters no-print">
+            <label>Từ ngày <input type="date" id="rs" /></label>
+            <label>Đến ngày <input type="date" id="ru" /></label>
+            <button id="rGo" class="btn primary">Xem tổng hợp</button>
+            <button id="csvR" class="btn">⬇ Tải CSV</button>
+            <button id="prn" class="btn">🖨 In / Lưu PDF</button>
+          </div>
+          <p class="muted" id="rRange"></p>
+          <div class="kpis" id="r_kpis"></div>
+          <div class="cols">
+            <div class="card"><h3>Theo nhóm</h3><div id="r_byCat"></div></div>
+            <div class="card"><h3>Theo quyết định</h3><div id="r_byAct"></div></div>
+            <div class="card"><h3>Theo ngày</h3><div id="r_byDay"></div></div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script src="/static/ui.js"></script>
+    <script>
+      const msg = (t) => { $("msg").textContent = t; };
+      let STATE = null;
+
+      async function loadState() {
+        STATE = await get("/api/state");
+        CATS = STATE.categories;
+        $("fc").innerHTML = '<option value="">Mọi nhóm</option>' + CATS.map((c) => `<option value="${esc(c.name)}">${esc(c.label)}</option>`).join("");
+      }
+
+      const LOADERS = {
+        async dash() { renderStats(await get("/api/stats-db")); },
+        async cat() {
+          await loadState();
+          $("catTbl").innerHTML = "<tr><th>Nhóm</th><th>Mã</th><th>Số bước kịch bản thả</th></tr>" + CATS.map((c) =>
+            `<tr><td><span class="swatch" style="background:${esc(c.color)}"></span>${esc(c.label)}</td><td>${esc(c.name)}</td>
+             <td>${(STATE.step_counts["place_" + c.name] || 0) || '<span class="off">chưa dạy</span>'}</td></tr>`).join("");
+          $("clsTbl").innerHTML = "<tr><th>Lớp model</th><th>Nhóm</th></tr>" + (STATE.model_classes.length ? STATE.model_classes.map((m) =>
+            `<tr><td>${esc(m.name)}</td><td><select data-cls="${esc(m.name)}" aria-label="Nhóm của lớp ${esc(m.name)}">${CATS.map((c) =>
+              `<option value="${esc(c.name)}"${c.name === m.category ? " selected" : ""}>${esc(c.label)}</option>`).join("")}</select></td></tr>`).join("")
+            : '<tr><td colspan="2" class="muted">Chưa nạp model (taiche.pt)</td></tr>');
+          document.querySelectorAll("[data-cls]").forEach((sel) => (sel.onchange = async () => {
+            const r = await post("/api/class-map", { cls: sel.dataset.cls, category: sel.value });
+            msg(r.ok ? "Đã lưu danh mục" : r.j.error || "Lỗi lưu"); if (!r.ok) LOADERS.cat();
+          }));
+        },
+        async dev() {
+          await loadState();
+          const s = STATE, st = (ok, t) => `<span class="${ok ? "ok" : "off"}">${ok ? "● " : "○ "}${esc(t)}</span>`;
+          $("devTbl").innerHTML = "<tr><th>Thiết bị</th><th>Trạng thái</th></tr>" +
+            `<tr><td>ESP32 (UART)</td><td>${st(s.connected, s.connected ? "Kết nối " + s.port : "Chưa kết nối")}</td></tr>` +
+            `<tr><td>ESP32 phản hồi (PING)</td><td>${st(s.esp_alive, s.esp_alive ? "Đang phản hồi" : "Không phản hồi")}</td></tr>` +
+            Object.entries(s.cameras).map(([k, c]) => `<tr><td>Camera ${esc(k)}</td><td>${st(c.open !== null, c.target < 0 ? "Tắt" : c.open !== null ? "Đang mở #" + c.open : "Chưa mở được #" + c.target)}</td></tr>`).join("") +
+            `<tr><td>Model YOLO</td><td>${st(s.model_ready, s.model_ready ? "Đã nạp" : "Chưa có taiche.pt")}</td></tr>` +
+            `<tr><td>Cánh tay</td><td>${esc(s.paused ? "Tạm dừng" : s.job.stage)} — ${esc(s.job.note)}</td></tr>`;
+        },
+        async his() {
+          if (!CATS.length) await loadState();
+          const j = await get("/api/events?limit=200&" + qs("fc", "fa", "fs", "fu"));
+          if (j.error) return msg(j.error);
+          $("evTbl").innerHTML = "<tr><th>Thời gian</th><th>Nhóm</th><th>Lớp</th><th>Vùng</th><th>conf</th><th>e</th><th>R</th><th>Quyết định</th><th>Kết quả</th></tr>" +
+            j.events.map((e) => `<tr><td>${esc(e.ts)}</td><td>${esc(catLabel(e.category))}</td><td>${esc(e.model_class)}</td><td>${esc(e.zone)}</td>
+              <td>${esc(e.conf)}</td><td>${esc(e.e)}</td><td>${esc(e.R)}</td><td>${esc(e.action)}</td><td>${esc(e.result || "")}</td></tr>`).join("");
+        },
+        async rep() {
+          if (!CATS.length) await loadState();
+          const q = qs("rs", "ru", null, null, ["since", "until"]);
+          $("rRange").textContent = $("rs").value || $("ru").value ? `Khoảng: ${$("rs").value || "đầu"} → ${$("ru").value || "nay"}` : "Toàn bộ thời gian";
+          renderStats(await get("/api/stats-db?" + q), "r_");
+        },
+      };
+
+      // Ghép bộ lọc từ các ô nhập thành query string
+      function qs(a, b, c, d, names = ["category", "action", "since", "until"]) {
+        const ids = [a, b, c, d];
+        return new URLSearchParams(names.map((n, i) => [n, ids[i] ? $(ids[i]).value : ""]).filter(([, v]) => v)).toString();
+      }
+
+      function show(sec) {
+        if (!LOADERS[sec]) sec = "dash";
+        document.querySelectorAll("section").forEach((s) => (s.hidden = s.id !== "sec-" + sec));
+        document.querySelectorAll(".nav button").forEach((b) =>
+          b.dataset.sec === sec ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+        history.replaceState(null, "", "#" + sec);
+        msg("");
+        LOADERS[sec]().catch(() => msg("Không tải được dữ liệu"));
+      }
+
+      document.querySelectorAll(".nav button").forEach((b) => (b.onclick = () => show(b.dataset.sec)));
+      $("go").onclick = LOADERS.his;
+      $("rGo").onclick = LOADERS.rep;
+      $("csvH").onclick = () => { location = "/api/events.csv?limit=100000&" + qs("fc", "fa", "fs", "fu"); };
+      $("csvR").onclick = () => { location = "/api/events.csv?limit=100000&" + qs("rs", "ru", null, null, ["since", "until"]); };
+      $("prn").onclick = () => window.print();
+      $("out").onclick = logout;
+      loadMe().then(async () => { await loadState(); show(location.hash.slice(1) || "dash"); });
+    </script>
+  </body>
+</html>

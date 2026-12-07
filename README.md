@@ -1,23 +1,21 @@
-﻿# Robot phân loại rác 3 nhóm – ESP32-S3 + 2 camera + YOLOv8 + Logic mờ
+﻿# Robot phân loại trái cây (quýt, táo, chanh, không phải quả) – ESP32-S3 + 2 camera + YOLOv8 + Logic mờ
 
 Chạy: `pip install -r requirements.txt` → `python taiche.py` → mở http://localhost:5000
 
 **Database (PostgreSQL, quản lý bằng pgAdmin 4):** trong pgAdmin tạo database `taiche`, rồi sửa mật khẩu trong file `.env` (dòng `DATABASE_URL=...`, app tự đọc khi chạy). App tự tạo bảng từ `schema.sql` (hoặc dán file đó vào Query Tool của pgAdmin).
 
-**Đăng nhập:** lần chạy đầu tạo tài khoản `admin`, mật khẩu in một lần ở console. `admin` điều khiển được mọi thứ; `viewer` chỉ xem (GET). Thêm người dùng: `POST /api/users` `{username, password≥8, role}`. Lịch sử: `GET /api/events`, thống kê: `GET /api/stats-db`, báo cáo CSV: `/api/events.csv`, giao diện: `/dashboard`.
+**Đăng nhập:** 2 tài khoản cố định (tạo lại mỗi lần khởi động, khai báo ở `FIXED_USERS` trong `db.py`): `nhom6` (Người dùng, vào `/`: trang điều khiển với 2 camera và kịch bản gắp/thả) và `duykhanh` (Admin, vào `/admin` sau khi nhập mã 6 số gửi về email `ADMIN_EMAIL` trong `.env`). Trang `/admin` có: dashboard, quản lý danh mục, thiết bị, lịch sử, báo cáo (CSV / in PDF); admin vẫn mở được `/` để điều khiển.
 
-## 3 nhóm rác
+## 4 nhóm
 
-| Nhóm                                          | Mã trong code   | Thùng                              |
-| --------------------------------------------- | --------------- | ---------------------------------- |
-| ☣️ Nguy hại (pin, bóng đèn, hóa chất, thuốc…) | `nguy_hai`      | kịch bản thả `place_nguy_hai`      |
-| ♻️ Tái chế (nhựa, giấy, kim loại, thủy tinh…) | `tai_che`       | kịch bản thả `place_tai_che`       |
-| 🗑️ Không tái chế (thức ăn, rác lẫn, đồ lỗi…)  | `khong_tai_che` | kịch bản thả `place_khong_tai_che` |
+| Nhóm | Mã trong code | Thùng / kịch bản thả |
+| --- | --- | --- |
+| 🍊 Quýt | `quyt` | `place_quyt` |
+| 🍎 Táo | `tao` | `place_tao` |
+| 🍋 Chanh | `chanh` | `place_chanh` |
+| 🚮 Không phải quả | `khong_phai_qua` | `place_khong_phai_qua` (gắp bỏ vật lạ) |
 
-Model YOLO có thể có **lớp chi tiết** (ví dụ `pin`, `chai_nhua`, `thuc_an`) hoặc đúng 3 lớp `nguy_hai`, `tai_che`, `khong_tai_che`.
-Mỗi lớp được tự xếp vào một nhóm theo tên (`guess_category()` trong `taiche.py`). Nếu xếp sai, chỉnh trong thẻ **“🗂️ 3 nhóm rác”** trên web; lựa chọn được lưu vào `data/config.json` (`class_map`).
-
-Model `taiche.pt` hiện tại có 3 lớp: `chai` (→ Tái chế), `pin` (→ Nguy hại), `loi` (→ Không tái chế). Gán sẵn trong `data/config.json` (`class_map`), chỉnh được trên web.
+Model YOLO nên có đúng 4 lớp `quyt`, `tao`, `chanh`, `khong_phai_qua` (huấn luyện bằng `train_taiche_colab.ipynb`). Lớp tự xếp nhóm theo tên (`guess_category()`), chỉnh được trên web. Model chỉ nhận ra vật đã học nên phải gán nhãn `khong_phai_qua` cho nhiều loại vật lạ.
 
 ## 2 camera
 
@@ -104,3 +102,4 @@ Cả **6 servo** (Base, Shoulder, Elbow, Wrist, Tool Rotate, Gripper) đều đi
 thẻ **“🔌 Kênh PCA9685 của từng servo”** trên web cho chọn kênh cho từng servo (2 servo không được trùng kênh), nút **Thử** làm servo nhúc nhích để kiểm tra.
 Bảng kênh được lưu trong `data/config.json` (`pca_map`) và server tự gửi `SETMAP` xuống ESP32 mỗi khi kết nối hoặc khi board khởi động lại (READY). Mặc định CH0–CH5.
 Chân SDA/SCL của PCA9685 và các chân băng tải/cảm biến vẫn nằm trong firmware (`firmware/robot_teaching_web.ino`).
+
