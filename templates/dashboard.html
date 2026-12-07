@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Dashboard</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        background: #0f172a;
+        color: #e2e8f0;
+        margin: 0;
+        padding: 16px;
+        max-width: 1100px;
+        margin: auto;
+      }
+      a {
+        color: #7dd3fc;
+      }
+      h2 {
+        margin: 24px 0 8px;
+        font-size: 16px;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .kpis {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 10px;
+      }
+      .card {
+        background: #1e293b;
+        border-radius: 8px;
+        padding: 12px;
+      }
+      .card b {
+        display: block;
+        font-size: 24px;
+      }
+      .cols {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 10px;
+      }
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 4px 0;
+        font-size: 13px;
+      }
+      .bar i {
+        display: block;
+        height: 14px;
+        background: var(--c, #34d399);
+        border-radius: 3px;
+        min-width: 2px;
+      }
+      .bar span:first-child {
+        width: 110px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+      th,
+      td {
+        padding: 6px;
+        text-align: left;
+        border-bottom: 1px solid #334155;
+      }
+      .tw {
+        overflow-x: auto;
+      }
+      input,
+      select,
+      button {
+        padding: 6px;
+        border-radius: 5px;
+        border: 1px solid #334155;
+        background: #0f172a;
+        color: inherit;
+      }
+      button {
+        cursor: pointer;
+      }
+      .f {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 8px;
+      }
+      .ok {
+        color: #34d399;
+      }
+      .off {
+        color: #f87171;
+      }
+      #msg {
+        color: #fbbf24;
+        min-height: 1.2em;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1 style="margin: 0; font-size: 20px">Dashboard phân loại</h1>
+      <span
+        ><a href="/">← Điều khiển</a> · <a href="#" id="out">Đăng xuất</a></span
+      >
+    </header>
+    <div id="msg"></div>
+
+    <h2>Tổng quan</h2>
+    <div class="kpis" id="kpis"></div>
+
+    <div class="cols">
+      <div>
+        <h2>Theo nhóm</h2>
+        <div class="card" id="byCat"></div>
+      </div>
+      <div>
+        <h2>Theo quyết định</h2>
+        <div class="card" id="byAct"></div>
+      </div>
+      <div>
+        <h2>14 ngày gần nhất</h2>
+        <div class="card" id="byDay"></div>
+      </div>
+    </div>
+
+    <h2>Danh mục (lớp model → nhóm)</h2>
+    <div class="card tw"><table id="cls"></table></div>
+
+    <h2>Thiết bị</h2>
+    <div class="card tw"><table id="dev"></table></div>
+
+    <h2>Lịch sử &amp; báo cáo</h2>
+    <div class="f">
+      <select id="fc">
+        <option value="">Mọi nhóm</option>
+      </select>
+      <select id="fa">
+        <option value="">Mọi quyết định</option>
+        <option>PICK</option>
+        <option>VERIFY</option>
+        <option>REJECT</option>
+      </select>
+      <input type="date" id="fs" /><input type="date" id="fu" />
+      <button id="go">Lọc</button><button id="csv">Tải CSV</button>
+    </div>
+    <div class="card tw"><table id="ev"></table></div>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) =>
+        String(s ?? "").replace(
+          /[&<>"]/g,
+          (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+        );
+      const get = async (u) => {
+        const r = await fetch(u);
+        if (r.status === 401) location = "/login";
+        return r.json();
+      };
+      const msg = (t) => {
+        $("msg").textContent = t;
+      };
+      let CATS = [];
+
+      function bars(el, rows, label, color) {
+        const max = Math.max(1, ...rows.map((r) => r.n));
+        el.innerHTML = rows.length
+          ? rows
+              .map(
+                (r) => `<div class="bar"><span>${esc(label(r))}</span>
+    <i style="width:${(r.n / max) * 60}%;--c:${color(r)}"></i><span>${r.n}</span></div>`,
+              )
+              .join("")
+          : "Chưa có dữ liệu";
+      }
+      const catLabel = (id) =>
+        (CATS.find((c) => c.name === id) || { label: id || "?" }).label;
+      const catColor = (id) =>
+        (CATS.find((c) => c.name === id) || { color: "#94a3b8" }).color;
+
+      async function loadState() {
+        const s = await get("/api/state");
+        CATS = s.categories;
+        $("fc").innerHTML =
+          '<option value="">Mọi nhóm</option>' +
+          CATS.map(
+            (c) => `<option value="${esc(c.name)}">${esc(c.label)}</option>`,
+          ).join("");
+        $("cls").innerHTML =
+          "<tr><th>Lớp model</th><th>Nhóm</th></tr>" +
+          s.model_classes
+            .map(
+              (m, i) =>
+                `<tr><td>${esc(m.name)}</td><td><select data-cls="${esc(m.name)}">${CATS.map(
+                  (c) =>
+                    `<option value="${esc(c.name)}"${c.name === m.category ? " selected" : ""}>${esc(c.label)}</option>`,
+                ).join("")}</select></td></tr>`,
+            )
+            .join("");
+        document.querySelectorAll("[data-cls]").forEach(
+          (sel) =>
+            (sel.onchange = async () => {
+              const r = await fetch("/api/class-map", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  cls: sel.dataset.cls,
+                  category: sel.value,
+                }),
+              });
+              msg(r.ok ? "Đã lưu danh mục" : (await r.json()).error);
+              if (!r.ok) loadState();
+            }),
+        );
+        const st = (ok, t) =>
+          `<span class="${ok ? "ok" : "off"}">${ok ? "● " : "○ "}${esc(t)}</span>`;
+        $("dev").innerHTML =
+          "<tr><th>Thiết bị</th><th>Trạng thái</th></tr>" +
+          `<tr><td>ESP32 (UART)</td><td>${st(s.connected, s.connected ? "Kết nối " + s.port : "Chưa kết nối")}</td></tr>` +
+          Object.entries(s.cameras)
+            .map(
+              ([k, c]) =>
+                `<tr><td>Camera ${esc(k)}</td><td>${st(c.open !== null, c.target < 0 ? "Tắt" : c.open !== null ? "Đang mở #" + c.open : "Chưa mở được #" + c.target)}</td></tr>`,
+            )
+            .join("") +
+          `<tr><td>Model YOLO</td><td>${st(s.model_ready, s.model_ready ? "Đã nạp" : "Chưa có taiche.pt")}</td></tr>` +
+          `<tr><td>Cánh tay</td><td>${esc(s.paused ? "Tạm dừng" : s.job.stage)}</td></tr>`;
+      }
+
+      async function loadStats() {
+        const s = await get("/api/stats-db");
+        const rate = s.total
+          ? Math.round((s.picked_done / s.total) * 100) + "%"
+          : "–";
+        $("kpis").innerHTML = [
+          ["Tổng sự kiện", s.total],
+          ["Đã gắp xong", s.picked_done],
+          ["Tỉ lệ gắp xong", rate],
+          ["conf trung bình", s.avg_conf ?? "–"],
+          ["R trung bình", s.avg_R ?? "–"],
+        ]
+          .map(([k, v]) => `<div class="card">${k}<b>${esc(v)}</b></div>`)
+          .join("");
+        bars(
+          $("byCat"),
+          s.by_category,
+          (r) => catLabel(r.category),
+          (r) => catColor(r.category),
+        );
+        const ac = { PICK: "#34d399", VERIFY: "#fbbf24", REJECT: "#f87171" };
+        bars(
+          $("byAct"),
+          s.by_action,
+          (r) => r.action,
+          (r) => ac[r.action] || "#94a3b8",
+        );
+        bars(
+          $("byDay"),
+          s.by_day,
+          (r) => r.day,
+          () => "#7dd3fc",
+        );
+      }
+
+      const qs = () =>
+        new URLSearchParams(
+          Object.entries({
+            category: $("fc").value,
+            action: $("fa").value,
+            since: $("fs").value,
+            until: $("fu").value,
+          }).filter(([, v]) => v),
+        );
+
+      async function loadEvents() {
+        const j = await get("/api/events?limit=200&" + qs());
+        if (j.error) return msg(j.error);
+        $("ev").innerHTML =
+          "<tr><th>Thời gian</th><th>Nhóm</th><th>Lớp</th><th>Vùng</th><th>conf</th><th>e</th><th>R</th><th>Quyết định</th><th>Kết quả</th></tr>" +
+          j.events
+            .map(
+              (
+                e,
+              ) => `<tr><td>${esc(e.ts)}</td><td>${esc(catLabel(e.category))}</td><td>${esc(e.model_class)}</td><td>${esc(e.zone)}</td>
+      <td>${esc(e.conf)}</td><td>${esc(e.e)}</td><td>${esc(e.R)}</td><td>${esc(e.action)}</td><td>${esc(e.result || "")}</td></tr>`,
+            )
+            .join("");
+      }
+
+      $("go").onclick = loadEvents;
+      $("csv").onclick = () => {
+        location = "/api/events.csv?limit=100000&" + qs();
+      };
+      $("out").onclick = async (e) => {
+        e.preventDefault();
+        await fetch("/api/logout", { method: "POST" });
+        location = "/login";
+      };
+      (async () => {
+        await loadState();
+        await Promise.all([loadStats(), loadEvents()]);
+      })();
+      setInterval(() => {
+        loadState();
+        loadStats();
+      }, 10000);
+    </script>
+  </body>
+</html>

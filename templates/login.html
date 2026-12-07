@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Đăng nhập</title>
+    <style>
+      body {
+        font-family: sans-serif;
+        background: #0f172a;
+        color: #e2e8f0;
+        display: grid;
+        place-items: center;
+        height: 100vh;
+        margin: 0;
+      }
+      form {
+        display: grid;
+        gap: 10px;
+        width: 260px;
+      }
+      input,
+      button {
+        padding: 10px;
+        border-radius: 6px;
+        border: 1px solid #334155;
+        font-size: 15px;
+      }
+      button {
+        background: #34d399;
+        border: 0;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      #m {
+        color: #f87171;
+        min-height: 1.2em;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="f">
+      <h3>Đăng nhập</h3>
+      <input
+        id="u"
+        placeholder="Tên đăng nhập"
+        autocomplete="username"
+        required
+      />
+      <input
+        id="p"
+        type="password"
+        placeholder="Mật khẩu"
+        autocomplete="current-password"
+        required
+      />
+      <button>Vào</button>
+      <div id="m"></div>
+    </form>
+    <script>
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        const r = await fetch("/api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: u.value, password: p.value }),
+        });
+        if (r.ok) location = "/";
+        else m.textContent = (await r.json()).error;
+      };
+    </script>
+  </body>
+</html>

@@ -1,0 +1,1677 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Robot phân loại trái cây</title>
+    <style>
+      :root {
+        --bg: #f3faf5;
+        --panel: #ffffff;
+        --panel2: #eef7f1;
+        --line: #d3e4d9;
+        --text: #1c2b22;
+        --muted: #5a7264;
+        --accent: #34d399;
+        --accent-d: #0b7a52;
+        --accent2: #10b981;
+        --warn: #f59e0b;
+        --danger: #ef4444;
+        --info: #38bdf8;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        font-family: "Segoe UI", Tahoma, sans-serif;
+        font-size: 15px;
+        background:
+          radial-gradient(1200px 600px at 10% -10%, #d6f3e0 0, transparent 60%),
+          var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        align-items: center;
+        justify-content: space-between;
+        padding: 14px 22px;
+        border-bottom: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.9);
+        backdrop-filter: blur(6px);
+        position: sticky;
+        top: 0;
+        z-index: 5;
+      }
+      h1 {
+        font-size: 1.25rem;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      h1 small {
+        color: var(--muted);
+        font-weight: 400;
+        font-size: 0.8rem;
+      }
+      .chips {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .chip {
+        padding: 4px 12px;
+        border-radius: 99px;
+        font-size: 0.78rem;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--muted);
+      }
+      .chip.on {
+        color: #052e22;
+        background: var(--accent);
+        border-color: var(--accent);
+        font-weight: 600;
+      }
+      .chip.warn {
+        color: #3b2a00;
+        background: var(--warn);
+        border-color: var(--warn);
+        font-weight: 600;
+      }
+      .chip.bad {
+        color: #450a0a;
+        background: var(--danger);
+        border-color: var(--danger);
+        font-weight: 600;
+      }
+      .conn {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      .conn label {
+        font-size: 0.75rem;
+        color: var(--muted);
+      }
+      main {
+        display: grid;
+        grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(
+            0,
+            1.15fr
+          );
+        gap: 16px;
+        padding: 16px 22px 28px;
+        align-items: start;
+      }
+      @media (max-width: 1250px) {
+        main {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+      @media (max-width: 820px) {
+        main {
+          grid-template-columns: 1fr;
+        }
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 16px;
+        box-shadow: 0 4px 16px rgba(30, 90, 60, 0.1);
+      }
+      .card h2 {
+        font-size: 0.95rem;
+        margin-bottom: 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--accent-d);
+      }
+      .card h2 span.sub {
+        margin-left: auto;
+        color: var(--muted);
+        font-weight: 400;
+        font-size: 0.75rem;
+      }
+      .stack {
+        display: grid;
+        gap: 16px;
+      }
+      select,
+      input[type="number"] {
+        background: var(--panel2);
+        color: var(--text);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 7px 10px;
+        font-size: 0.85rem;
+        outline: none;
+      }
+      select:focus,
+      input:focus {
+        border-color: var(--accent);
+      }
+      .btn {
+        border: none;
+        border-radius: 10px;
+        padding: 9px 14px;
+        font-weight: 600;
+        font-size: 0.85rem;
+        cursor: pointer;
+        color: #06231a;
+        background: var(--accent);
+        transition: 0.15s;
+      }
+      .btn:hover {
+        filter: brightness(1.1);
+        transform: translateY(-1px);
+      }
+      .btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+        transform: none;
+      }
+      .btn.sec {
+        background: var(--panel2);
+        color: var(--text);
+        border: 1px solid var(--line);
+      }
+      .btn.warn {
+        background: var(--warn);
+        color: #3b2a00;
+      }
+      .btn.danger {
+        background: var(--danger);
+        color: #450a0a;
+      }
+      .btn.ok {
+        background: #34d399;
+        color: #052e1b;
+      }
+      .btn.info {
+        background: var(--info);
+        color: #04293d;
+      }
+      .btn.sm {
+        padding: 5px 10px;
+        font-size: 0.78rem;
+        border-radius: 8px;
+      }
+      .btn-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .btn-row > .btn {
+        flex: 1;
+        min-width: 110px;
+      }
+      .video {
+        position: relative;
+        border-radius: 12px;
+        overflow: hidden;
+        background: #000;
+        aspect-ratio: 4/3;
+      }
+      .video img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        display: block;
+      }
+      .result {
+        margin-top: 10px;
+        padding: 10px 12px;
+        background: var(--panel2);
+        border-radius: 10px;
+        font-size: 0.85rem;
+        line-height: 1.5;
+      }
+      .result b {
+        color: var(--accent-d);
+      }
+      .state {
+        margin-top: 10px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        font-size: 0.85rem;
+        background: var(--panel2);
+        border-left: 4px solid var(--muted);
+      }
+      .state.RUN_ALL,
+      .state.PHASE1,
+      .state.PHASE2,
+      .state.DETECTING,
+      .state.VERIFY {
+        border-color: var(--info);
+      }
+      .rbar {
+        height: 14px;
+        border-radius: 8px;
+        background: linear-gradient(
+          90deg,
+          var(--danger) 0 40%,
+          var(--warn) 40% 70%,
+          var(--accent) 70% 100%
+        );
+        position: relative;
+        margin: 6px 0 10px;
+      }
+      .rbar i {
+        position: absolute;
+        top: -4px;
+        width: 4px;
+        height: 22px;
+        background: #fff;
+        border-radius: 2px;
+        box-shadow: 0 0 6px #000;
+      }
+      .mu {
+        display: grid;
+        grid-template-columns: auto 1fr 34px;
+        gap: 6px;
+        align-items: center;
+        font-size: 0.74rem;
+        color: var(--muted);
+        margin: 2px 0;
+      }
+      .mu div {
+        height: 7px;
+        border-radius: 4px;
+        background: var(--line);
+      }
+      .mu div b {
+        display: block;
+        height: 100%;
+        border-radius: 4px;
+        background: var(--info);
+      }
+      .act {
+        display: inline-block;
+        padding: 2px 12px;
+        border-radius: 99px;
+        font-weight: 700;
+        font-size: 0.8rem;
+      }
+      .act.PICK {
+        background: var(--accent);
+        color: #06231a;
+      }
+      .act.VERIFY {
+        background: var(--warn);
+        color: #3b2a00;
+      }
+      .act.REJECT {
+        background: var(--danger);
+        color: #450a0a;
+      }
+      .state.WAITING {
+        border-color: var(--warn);
+      }
+      .state.IDLE {
+        border-color: var(--accent);
+      }
+      .servo {
+        background: var(--panel2);
+        border-radius: 10px;
+        padding: 10px 12px;
+        margin-bottom: 8px;
+      }
+      .servo-h {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 6px;
+        font-size: 0.85rem;
+      }
+      .servo-h .val {
+        background: var(--accent);
+        color: #06231a;
+        font-weight: 700;
+        min-width: 48px;
+        text-align: center;
+        border-radius: 99px;
+        padding: 2px 10px;
+        font-size: 0.8rem;
+      }
+      .servo-b {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      input[type="range"] {
+        flex: 1;
+        -webkit-appearance: none;
+        height: 6px;
+        border-radius: 4px;
+        background: var(--line);
+        outline: none;
+      }
+      input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: var(--accent);
+        cursor: pointer;
+        border: 2px solid #06231a;
+      }
+      .step-btn {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--text);
+        cursor: pointer;
+        font-weight: 700;
+      }
+      .step-btn:hover {
+        border-color: var(--accent);
+      }
+      .tabs {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 12px;
+      }
+      .tab {
+        flex: 1;
+        padding: 9px 6px;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        background: var(--panel2);
+        color: var(--muted);
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 0.82rem;
+        text-align: center;
+      }
+      .tab.on {
+        background: var(--accent);
+        color: #06231a;
+        border-color: var(--accent);
+      }
+      .tab small {
+        display: block;
+        font-weight: 400;
+        font-size: 0.68rem;
+        opacity: 0.85;
+      }
+      .targets {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+        margin-bottom: 12px;
+      }
+      .target {
+        padding: 8px 4px;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        background: var(--panel2);
+        color: var(--text);
+        cursor: pointer;
+        font-size: 0.8rem;
+        text-align: center;
+        position: relative;
+      }
+      .target:hover {
+        border-color: var(--accent);
+      }
+      .target.on {
+        border-color: var(--accent);
+        box-shadow: inset 0 0 0 1px var(--accent);
+        background: #dcf5e6;
+      }
+      .target .n {
+        display: block;
+        font-size: 0.68rem;
+        color: var(--muted);
+      }
+      .target.has .n {
+        color: var(--accent-d);
+      }
+      .steps {
+        max-height: 260px;
+        overflow: auto;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        margin-bottom: 10px;
+      }
+      .step {
+        display: grid;
+        grid-template-columns: 28px 1fr auto;
+        gap: 6px;
+        align-items: center;
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--line);
+        font-size: 0.78rem;
+      }
+      .step:last-child {
+        border-bottom: none;
+      }
+      .step .idx {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: var(--accent);
+        color: #06231a;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .step .ang {
+        font-family: Consolas, monospace;
+        color: var(--text);
+      }
+      .step .ops {
+        display: flex;
+        gap: 3px;
+      }
+      .step .ops button {
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+        border: 1px solid var(--line);
+        background: var(--panel2);
+        color: var(--text);
+        cursor: pointer;
+        font-size: 0.72rem;
+      }
+      .step .ops button:hover {
+        border-color: var(--danger);
+      }
+      .empty {
+        padding: 22px;
+        text-align: center;
+        color: var(--muted);
+        font-size: 0.82rem;
+      }
+      .hint {
+        font-size: 0.75rem;
+        color: var(--muted);
+        margin-bottom: 10px;
+        line-height: 1.45;
+      }
+      .row2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .field {
+        display: grid;
+        gap: 3px;
+        font-size: 0.75rem;
+        color: var(--muted);
+      }
+      .field input[type="range"] {
+        width: 100%;
+      }
+      .toast {
+        position: fixed;
+        bottom: 18px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: var(--panel2);
+        border: 1px solid var(--accent);
+        padding: 10px 18px;
+        border-radius: 12px;
+        opacity: 0;
+        pointer-events: none;
+        transition: 0.25s;
+        z-index: 20;
+        font-size: 0.85rem;
+      }
+      .toast.show {
+        opacity: 1;
+      }
+      .toast.err {
+        border-color: var(--danger);
+      }
+      .span-all {
+        grid-column: 1/-1;
+      }
+      /* ---- 3 nhóm trái cây + 2 camera ---- */
+      .cams {
+        display: grid;
+        gap: 10px;
+      }
+      .cam-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.78rem;
+        color: var(--muted);
+        margin-bottom: 5px;
+      }
+      .cam-title b {
+        color: var(--text);
+      }
+      .cam-title .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--danger);
+      }
+      .cam-title .dot.on {
+        background: var(--accent);
+      }
+      .bins {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      .bin {
+        border-radius: 12px;
+        padding: 10px 8px;
+        text-align: center;
+        background: var(--panel2);
+        border: 1px solid var(--line);
+        border-top: 4px solid var(--c);
+      }
+      .bin .ico {
+        font-size: 1.4rem;
+      }
+      .bin b {
+        display: block;
+        font-size: 0.82rem;
+        color: var(--c);
+      }
+      .bin span {
+        font-size: 0.7rem;
+        color: var(--muted);
+      }
+      .bin .cnt {
+        font-size: 1.3rem;
+        font-weight: 700;
+        color: var(--text);
+      }
+      .cat {
+        display: inline-block;
+        padding: 1px 10px;
+        border-radius: 99px;
+        font-weight: 700;
+        font-size: 0.8rem;
+        color: #0b1512;
+        background: var(--c);
+      }
+      .map-row {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 8px;
+        align-items: center;
+        padding: 6px 0;
+        border-bottom: 1px solid var(--line);
+        font-size: 0.82rem;
+      }
+      .map-row:last-child {
+        border-bottom: none;
+      }
+      .map-row code {
+        font-family: Consolas, monospace;
+        color: var(--info);
+      }
+      .seg {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 10px;
+      }
+      .seg button {
+        flex: 1;
+        padding: 6px;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: var(--panel2);
+        color: var(--muted);
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 0.78rem;
+      }
+      .seg button.on {
+        background: var(--info);
+        color: #04293d;
+        border-color: var(--info);
+      }
+      .bar {
+        height: 8px;
+        border-radius: 4px;
+        background: var(--line);
+        margin: 3px 0 8px;
+        overflow: hidden;
+      }
+      .bar i {
+        display: block;
+        height: 100%;
+        background: var(--c);
+      }
+      .target.cat-t {
+        border-top: 3px solid var(--c);
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>
+        <a href="/dashboard" style="font-size: 14px; float: right"
+          >📊 Dashboard</a
+        >
+        🍎 Robot phân loại trái cây
+        <small>Chín · Chưa chín · Hỏng — ESP32-S3 · 6 DOF · 2 camera</small>
+      </h1>
+      <div class="conn">
+        <label>Cổng COM</label>
+        <select id="portSel" style="min-width: 180px"></select>
+        <button class="btn sec sm" onclick="loadPorts()" title="Quét lại cổng">
+          ⟳
+        </button>
+        <button class="btn sm" id="btnConn" onclick="toggleConn()">
+          Kết nối
+        </button>
+        <label style="margin-left: 10px">Cam 1</label>
+        <select id="camSel1" style="min-width: 150px"></select>
+        <label>Cam 2</label>
+        <select id="camSel2" style="min-width: 150px"></select>
+        <button class="btn sec sm" onclick="loadCameras()" title="Quét camera">
+          ⟳
+        </button>
+        <button class="btn info sm" onclick="applyCameras()">Dùng</button>
+      </div>
+      <div class="chips">
+        <span class="chip" id="chUart">UART: ngắt</span>
+        <span class="chip" id="chCam1">Cam 1: —</span>
+        <span class="chip" id="chCam2">Cam 2: —</span>
+        <span class="chip" id="chModel">Model: —</span>
+      </div>
+    </header>
+
+    <main>
+      <!-- CỘT 1: 2 CAMERA -->
+      <div class="stack">
+        <section class="card">
+          <h2>
+            📷 2 camera & nhận diện
+            <span class="sub">Cam 1 = vùng gắp · Cam 2 = góc phụ</span>
+          </h2>
+          <div class="cams">
+            <div>
+              <div class="cam-title">
+                <span class="dot" id="dot1"></span><b>Camera 1 – chính</b> vạch
+                xanh = ROI, số = vùng gắp
+              </div>
+              <div class="video"><img id="video1" alt="Camera 1" /></div>
+            </div>
+            <div>
+              <div class="cam-title">
+                <span class="dot" id="dot2"></span><b>Camera 2 – phụ</b> bỏ
+                phiếu thêm cho nhóm trái cây
+              </div>
+              <div class="video"><img id="video2" alt="Camera 2" /></div>
+            </div>
+          </div>
+          <div class="state IDLE" id="jobBox">
+            <b id="jobStage">IDLE</b> — <span id="jobNote">Sẵn sàng</span>
+          </div>
+          <div class="result" id="resultBox">Chưa có kết quả nhận diện.</div>
+          <div class="btn-row" style="margin-top: 10px">
+            <button class="btn info" onclick="testDetect()">
+              🔍 Thử nhận diện
+            </button>
+            <label
+              class="btn sec"
+              style="
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                flex: 1;
+                min-width: 110px;
+                justify-content: center;
+              "
+            >
+              <input type="checkbox" id="liveChk" onchange="saveCfg()" /> Khung
+              trực tiếp</label
+            >
+          </div>
+        </section>
+        <section class="card">
+          <h2>
+            🧠 Logic mờ (Mamdani)
+            <span class="sub">quyết định GẮP / XEM LẠI / BỎ QUA</span>
+          </h2>
+          <label
+            class="btn sec"
+            style="
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              margin-bottom: 10px;
+              font-weight: 500;
+            "
+          >
+            <input type="checkbox" id="fuzzyChk" onchange="saveCfg()" />
+            Dùng logic mờ để quyết định gắp
+          </label>
+          <div class="hint" id="modeHint" style="margin-bottom: 8px"></div>
+          <div id="fzBox" class="hint">
+            Chưa có lần suy luận nào. Bấm “Thử nhận diện” hoặc chờ vật chạm cảm
+            biến.
+          </div>
+        </section>
+      </div>
+
+      <!-- CỘT 2: NHÓM RÁC + CÁNH TAY -->
+      <div class="stack">
+        <section class="card">
+          <h2>🗂️ 3 nhóm trái cây <span class="sub">mỗi nhóm 1 thùng</span></h2>
+          <div class="bins" id="bins"></div>
+          <div class="hint">
+            Model nhận ra các <b>lớp chi tiết</b>; mỗi lớp được xếp vào 1 trong
+            3 nhóm. Chỉnh lại nếu xếp sai:
+          </div>
+          <div id="classMap" class="hint">Chưa có model.</div>
+        </section>
+        <section class="card">
+          <h2>
+            🦾 Điều khiển cánh tay
+            <span class="sub"
+              ><a
+                href="#"
+                style="color: #0369a1"
+                onclick="
+                  syncPos();
+                  return false;
+                "
+                >đồng bộ vị trí</a
+              ></span
+            >
+          </h2>
+          <div id="servos"></div>
+          <div class="btn-row" style="margin-top: 12px">
+            <button
+              class="btn danger"
+              id="btnPause"
+              onclick="togglePause()"
+              style="flex: 1 1 100%; font-weight: 700"
+            >
+              ⏸ TẠM DỪNG cánh tay (tắt tự gắp)
+            </button>
+          </div>
+          <div class="btn-row" style="margin-top: 8px">
+            <button class="btn" onclick="goHome()">🏠 Về vị trí ban đầu</button>
+            <button class="btn warn" onclick="skipObj()">
+              ⏭ Bỏ qua (chạy lại băng chuyền)
+            </button>
+          </div>
+          <div class="btn-row" style="margin-top: 8px">
+            <button class="btn sec" onclick="saveHome()">
+              💾 Lưu vị trí này làm home
+            </button>
+            <button class="btn danger" onclick="stopAll()">
+              ⛔ Dừng kịch bản
+            </button>
+          </div>
+        </section>
+        <section class="card">
+          <h2>
+            🔌 Kênh PCA9685 của từng servo
+            <span class="sub">đổi dây không cần sửa Arduino</span>
+          </h2>
+          <div class="hint">
+            Chọn <b>kênh (CH0–CH15)</b> trên PCA9685 mà dây của
+            <b>từng servo</b> đang cắm (cả 6 servo, kể cả Gripper). Bấm
+            <b>Thử</b> để servo đó nhúc nhích, rồi <b>Lưu kênh</b>. Bảng được
+            lưu lại và tự gửi xuống ESP32 mỗi khi kết nối hoặc khi board khởi
+            động lại.
+          </div>
+          <div id="pcaMap"></div>
+          <div class="btn-row" style="margin-top: 10px">
+            <button class="btn" onclick="savePcaMap()">💾 Lưu kênh</button>
+            <button class="btn sec" onclick="resetPcaMap()">
+              ↺ Mặc định (CH0–CH5)
+            </button>
+          </div>
+        </section>
+        <section class="card">
+          <h2>🚚 Băng chuyền</h2>
+          <div class="btn-row">
+            <button class="btn" onclick="belt('start')">▶ Chạy</button>
+            <button class="btn sec" onclick="belt('stop')">⏸ Dừng</button>
+          </div>
+          <label class="field" style="margin-top: 10px"
+            >Tốc độ <span id="spdV">60%</span>
+            <input
+              type="range"
+              id="spd"
+              min="10"
+              max="100"
+              value="60"
+              oninput="spdV.textContent = this.value + '%'"
+              onchange="belt('speed', this.value)"
+          /></label>
+        </section>
+      </div>
+
+      <!-- CỘT 3: KỊCH BẢN + CẤU HÌNH -->
+      <div class="stack">
+        <section class="card">
+          <h2>🎬 Kịch bản robot <span class="sub" id="scnTitle"></span></h2>
+          <div class="tabs">
+            <div class="tab on" id="tab1" onclick="setPhase(1)">
+              Pha 1: Gắp – Nâng – Đưa<small>theo vùng 1…7</small>
+            </div>
+            <div class="tab" id="tab2" onclick="setPhase(2)">
+              Pha 2: Thả vào thùng<small>theo 3 nhóm trái cây</small>
+            </div>
+          </div>
+          <div class="targets" id="targets"></div>
+          <div class="hint" id="phaseHint"></div>
+          <div class="steps" id="steps"></div>
+          <div class="btn-row">
+            <button class="btn" onclick="addStep()">
+              ➕ Lưu vị trí hiện tại
+            </button>
+            <button class="btn info" onclick="playScn()">▶ Chạy thử</button>
+          </div>
+          <div class="btn-row" style="margin-top: 8px">
+            <button class="btn sec" onclick="undoStep()">
+              ↶ Xóa bước cuối
+            </button>
+            <button class="btn danger" onclick="clearScn()">🗑 Xóa hết</button>
+          </div>
+          <div
+            style="
+              margin-top: 14px;
+              padding-top: 12px;
+              border-top: 1px solid var(--line);
+            "
+          >
+            <div class="hint" style="margin-bottom: 8px">
+              <b>▶ Chạy thử liền mạch</b>: gắp ở một vùng rồi thả vào một thùng
+              <b>trong một lần chạy</b>, giống lúc chạy tự động.
+            </div>
+            <div class="row2">
+              <label class="field"
+                >Vùng gắp
+                <select id="bothZone"></select
+              ></label>
+              <label class="field"
+                >Thùng thả (nhóm trái cây)
+                <select id="bothCat"></select
+              ></label>
+            </div>
+            <div class="btn-row" style="margin-top: 8px">
+              <button class="btn" onclick="playBoth()">
+                ▶ Chạy gắp + thả liền mạch
+              </button>
+            </div>
+            <label
+              class="btn sec"
+              style="
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                margin-top: 8px;
+                font-weight: 500;
+              "
+            >
+              <input type="checkbox" id="mergeChk" onchange="saveCfg()" />
+              Chạy tự động cũng gộp gắp + thả thành 1 mạch
+            </label>
+            <div class="hint" id="bothInfo" style="margin-top: 6px"></div>
+          </div>
+        </section>
+        <section class="card">
+          <h2>⚙️ Vùng quan sát (ROI) & ngưỡng</h2>
+          <div class="seg">
+            <button id="roiTab1" class="on" onclick="setRoiCam(1)">
+              ROI Camera 1
+            </button>
+            <button id="roiTab2" onclick="setRoiCam(2)">ROI Camera 2</button>
+          </div>
+          <div class="row2">
+            <label class="field"
+              >X <span id="roiXv"></span
+              ><input
+                type="range"
+                id="roiX"
+                min="0"
+                max="90"
+                oninput="roiChange()"
+            /></label>
+            <label class="field"
+              >Y <span id="roiYv"></span
+              ><input
+                type="range"
+                id="roiY"
+                min="0"
+                max="90"
+                oninput="roiChange()"
+            /></label>
+            <label class="field"
+              >Rộng <span id="roiWv"></span
+              ><input
+                type="range"
+                id="roiW"
+                min="10"
+                max="100"
+                oninput="roiChange()"
+            /></label>
+            <label class="field"
+              >Cao <span id="roiHv"></span
+              ><input
+                type="range"
+                id="roiH"
+                min="10"
+                max="100"
+                oninput="roiChange()"
+            /></label>
+          </div>
+          <div class="row2" style="margin-top: 8px">
+            <label class="field"
+              >Tin cậy tối thiểu <span id="confV"></span
+              ><input
+                type="range"
+                id="confR"
+                min="5"
+                max="95"
+                oninput="cfgChange()"
+            /></label>
+            <label class="field"
+              >2 cam thống nhất ≥ <span id="agV"></span
+              ><input
+                type="range"
+                id="agR"
+                min="34"
+                max="100"
+                oninput="cfgChange()"
+            /></label>
+          </div>
+          <div class="row2" style="margin-top: 8px">
+            <label class="field"
+              >Ngưỡng PICK (R ≥) <span id="rpV"></span
+              ><input
+                type="range"
+                id="rpR"
+                min="10"
+                max="100"
+                oninput="cfgChange()"
+            /></label>
+            <label class="field"
+              >Ngưỡng VERIFY (R ≥) <span id="rvV"></span
+              ><input
+                type="range"
+                id="rvR"
+                min="0"
+                max="95"
+                oninput="cfgChange()"
+            /></label>
+          </div>
+          <div class="row2" style="margin-top: 8px">
+            <label class="field"
+              >Chờ vật đứng yên <span id="stV"></span
+              ><input
+                type="range"
+                id="stR"
+                min="0"
+                max="30"
+                oninput="cfgChange()"
+            /></label>
+            <label class="field"
+              >Tự bỏ qua nếu không gắp được <span id="asV"></span
+              ><input
+                type="range"
+                id="asR"
+                min="0"
+                max="60"
+                oninput="cfgChange()"
+            /></label>
+          </div>
+          <div class="hint" style="margin-top: 4px">
+            Băng chuyền dừng → chờ vật đứng yên → nhận diện (thử lại nếu chưa
+            thấy) → gắp + thả. Nếu không nhận diện/gắp được, “tự bỏ qua” sẽ cho
+            vật đi sau N giây (0 = tắt: giữ vật chờ bạn bấm “Bỏ qua”).
+          </div>
+        </section>
+      </div>
+    </main>
+    <div class="toast" id="toast"></div>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const CAT_ICON = { nguy_hai: "🍂", tai_che: "🍎", khong_tai_che: "🍏" };
+      let S = null; // state từ server
+      let phase = 1,
+        target = null;
+      let scn = {}; // kịch bản (key -> steps)
+      let angles = [90, 90, 90, 90, 90, 90];
+      let lastTx = 0,
+        cfgTimer = null;
+      let roiCam = 1,
+        rois = { 1: [0.1, 0.1, 0.8, 0.8], 2: [0, 0, 1, 1] };
+
+      function toast(msg, err) {
+        const t = $("toast");
+        t.textContent = msg;
+        t.className = "toast show" + (err ? " err" : "");
+        clearTimeout(t._h);
+        t._h = setTimeout(() => (t.className = "toast"), 2400);
+      }
+      async function api(url, body, method) {
+        try {
+          const r = await fetch(url, {
+            method: method || (body !== undefined ? "POST" : "GET"),
+            headers: { "Content-Type": "application/json" },
+            body: body !== undefined ? JSON.stringify(body) : undefined,
+          });
+          const j = await r.json();
+          if (j.success === false) toast(j.error || "Lỗi", true);
+          return j;
+        } catch (e) {
+          toast("Mất kết nối server", true);
+          return { success: false };
+        }
+      }
+      const catOf = (id) =>
+        (S && S.categories.find((c) => c.name === id)) || {
+          name: id,
+          label: id,
+          color: "#999",
+        };
+      const catBadge = (id) => {
+        const c = catOf(id);
+        return `<span class="cat" style="--c:${c.color}">${CAT_ICON[id] || ""} ${c.label}</span>`;
+      };
+
+      /* ---------- Cổng COM + camera ---------- */
+      async function loadPorts() {
+        const j = await api("/api/ports");
+        const sel = $("portSel"),
+          cur = sel.value;
+        sel.innerHTML =
+          (j.ports || [])
+            .map(
+              (p) =>
+                `<option value="${p.device}">${p.device} — ${p.description}</option>`,
+            )
+            .join("") || '<option value="">(không thấy cổng)</option>';
+        if (cur) sel.value = cur;
+      }
+      async function toggleConn() {
+        if (S && S.connected) {
+          await api("/api/disconnect", {});
+          toast("Đã ngắt kết nối");
+        } else {
+          const j = await api("/api/connect", { port: $("portSel").value });
+          if (j.success) {
+            toast("Đã kết nối " + j.port);
+            setTimeout(syncPos, 1500);
+          }
+        }
+        refresh();
+      }
+      async function loadCameras() {
+        $("camSel1").innerHTML = $("camSel2").innerHTML =
+          "<option>Đang quét…</option>";
+        const j = await api("/api/cameras");
+        const opts = (j.cameras || [])
+          .map((c) => `<option value="${c.index}">${c.label}</option>`)
+          .join("");
+        $("camSel1").innerHTML =
+          opts || '<option value="">(không thấy camera)</option>';
+        $("camSel2").innerHTML = '<option value="-1">— Tắt —</option>' + opts;
+        const cur = j.current || {};
+        if (cur["1"] != null && cur["1"] >= 0) $("camSel1").value = cur["1"];
+        if (cur["2"] != null) $("camSel2").value = cur["2"];
+      }
+      async function applyCameras() {
+        const v1 = $("camSel1").value,
+          v2 = $("camSel2").value;
+        if (v1 !== "" && v1 === v2) {
+          toast("Cam 1 và Cam 2 phải là 2 camera khác nhau", true);
+          return;
+        }
+        // đổi Cam 2 trước nếu nó đang chiếm camera mà Cam 1 muốn dùng
+        const cur2 = S ? S.cameras["2"].target : -1;
+        const order =
+          +v1 === cur2
+            ? [
+                [2, v2],
+                [1, v1],
+              ]
+            : [
+                [1, v1],
+                [2, v2],
+              ];
+        for (const [slot, v] of order) {
+          if (v === "") continue;
+          if (S && S.cameras[slot].target === +v) continue;
+          const j = await api("/api/camera", { slot, index: +v });
+          if (!j.success) return;
+        }
+        toast("Đang mở camera…");
+        setTimeout(() => {
+          reloadVideo();
+          loadCameras();
+        }, 2500);
+      }
+      function reloadVideo() {
+        const t = Date.now();
+        $("video1").src = "/video/1?t=" + t;
+        $("video2").src = "/video/2?t=" + t;
+      }
+
+      /* ---------- Nhóm rác ---------- */
+      function renderBins() {
+        const st = S.stats || {},
+          total = st.total || 0;
+        $("bins").innerHTML = S.categories
+          .map((c) => {
+            const n = st["cat_" + c.name] || 0;
+            return `<div class="bin" style="--c:${c.color}"><div class="ico">${CAT_ICON[c.name] || ""}</div><b>${c.label}</b>
+            <div class="cnt">${n}</div><span>${total ? Math.round((n * 100) / total) + "%" : "đã phân loại"}</span>
+            <div class="bar"><i style="width:${total ? (n * 100) / total : 0}%"></i></div></div>`;
+          })
+          .join("");
+        const mc = S.model_classes || [];
+        const html = mc.length
+          ? mc
+              .map(
+                (
+                  m,
+                ) => `<div class="map-row"><span><code>${m.name}</code>${m.custom ? "" : ' <small style="color:var(--muted)">(tự đoán)</small>'}</span>
+              <select onchange="setClassMap('${m.name}', this.value)">${S.categories
+                .map(
+                  (c) =>
+                    `<option value="${c.name}" ${c.name === m.category ? "selected" : ""}>${CAT_ICON[c.name]} ${c.label}</option>`,
+                )
+                .join("")}</select></div>`,
+              )
+              .join("")
+          : "Chưa có model (taiche.pt).";
+        const box = $("classMap");
+        const sig = JSON.stringify(mc);
+        if (box._sig !== sig && !box.contains(document.activeElement)) {
+          box.innerHTML = html;
+          box._sig = sig;
+        }
+      }
+      async function setClassMap(cls, category) {
+        const j = await api("/api/class-map", { cls, category });
+        if (j.success) {
+          toast(`Lớp '${cls}' → ${catOf(category).label}`);
+          refresh();
+        }
+      }
+
+      /* ---------- Kênh PCA9685 của từng servo (cả 6) ---------- */
+      const PCA_DEFAULT = [0, 1, 2, 3, 4, 5];
+      const IDX = [0, 1, 2, 3, 4, 5];
+      function buildPcaMap(names, map) {
+        const chOpts = (sel) =>
+          Array.from(
+            { length: 16 },
+            (_, c) =>
+              `<option value="${c}" ${c === sel ? "selected" : ""}>CH${c}</option>`,
+          ).join("");
+        $("pcaMap").innerHTML = names
+          .map(
+            (n, i) => `
+    <div class="map-row"><span><b>${i + 1}. ${n}</b></span>
+      <span style="display:flex;gap:6px;align-items:center">
+        <select id="pca${i}" onchange="pcaDirty()">${chOpts(map[i])}</select>
+        <button class="btn sec sm" title="Cho servo nhúc nhích để kiểm tra" onclick="wiggle(${i})">Thử</button>
+      </span></div>`,
+          )
+          .join("");
+      }
+      function readPca() {
+        return IDX.map((i) => +$("pca" + i).value);
+      }
+      function pcaDirty() {
+        const v = readPca();
+        const dup = v.filter((c, i) => v.indexOf(c) !== i);
+        IDX.forEach(
+          (i) =>
+            ($("pca" + i).style.borderColor = dup.includes(v[i])
+              ? "var(--danger)"
+              : ""),
+        );
+      }
+      async function pushPca() {
+        const map = readPca();
+        if (new Set(map).size !== 6) {
+          toast("Hai servo không được chung một kênh", true);
+          return null;
+        }
+        const j = await api("/api/pca-map", { map });
+        return j.success ? { map, sent: j.sent } : null;
+      }
+      async function savePcaMap() {
+        const r = await pushPca();
+        if (r)
+          toast(
+            r.sent
+              ? "Đã lưu và gửi kênh xuống ESP32"
+              : "Đã lưu (chưa kết nối ESP32, sẽ gửi khi kết nối)",
+          );
+      }
+      function resetPcaMap() {
+        PCA_DEFAULT.forEach((c, i) => ($("pca" + i).value = c));
+        pcaDirty();
+      }
+      async function wiggle(i) {
+        // Lưu kênh đang chọn rồi cho servo nhúc nhích ±20° quanh góc hiện tại
+        const r = await pushPca();
+        if (!r) return;
+        await new Promise((res) => setTimeout(res, 400));
+        const a = angles[i];
+        await api("/api/servo", {
+          id: i,
+          angle: a + 20 <= 180 ? a + 20 : Math.max(0, a - 20),
+        });
+        await new Promise((res) => setTimeout(res, 1200));
+        await api("/api/servo", { id: i, angle: a });
+        toast(`Đã thử servo ${i + 1} trên CH${r.map[i]}`);
+      }
+
+      /* ---------- Cánh tay ---------- */
+      function buildServos(names) {
+        $("servos").innerHTML = names
+          .map(
+            (n, i) => `
+    <div class="servo"><div class="servo-h"><b>${i + 1}. ${n}</b><span class="val" id="sv${i}">90°</span></div>
+    <div class="servo-b"><button class="step-btn" onclick="nudge(${i},-1)">−</button>
+    <input type="range" id="sl${i}" min="0" max="180" value="90" oninput="slide(${i},this.value)" onchange="slide(${i},this.value,true)">
+    <button class="step-btn" onclick="nudge(${i},1)">+</button></div></div>`,
+          )
+          .join("");
+      }
+      function setAngle(i, v) {
+        angles[i] = +v;
+        $("sl" + i).value = v;
+        $("sv" + i).textContent = v + "°";
+      }
+      function slide(i, v, final) {
+        setAngle(i, v);
+        const now = Date.now();
+        if (final || now - lastTx > 120) {
+          lastTx = now;
+          api("/api/servo", { id: i, angle: +v });
+        }
+      }
+      function nudge(i, d) {
+        slide(i, Math.max(0, Math.min(180, angles[i] + d)), true);
+      }
+      async function syncPos() {
+        const j = await api("/api/positions");
+        if (j.success) {
+          j.angles.forEach((a, i) => setAngle(i, a));
+          toast("Đã đồng bộ vị trí");
+        }
+      }
+      async function goHome() {
+        const j = await api("/api/home", {});
+        if (j.success) {
+          toast("Về vị trí ban đầu");
+          setTimeout(syncPos, 2500);
+        }
+      }
+      async function saveHome() {
+        const j = await api("/api/home/save", {});
+        if (j.success) toast("Đã lưu home: " + j.angles.join(", "));
+      }
+      async function togglePause() {
+        const j = await api("/api/pause", {});
+        if (j.success)
+          toast(j.paused ? "Đã tạm dừng cánh tay" : "Đã tiếp tục chạy tự động");
+      }
+      async function skipObj() {
+        const j = await api("/api/skip", {});
+        if (j.success) toast("Đã bỏ qua - băng chuyền chạy lại");
+      }
+      async function stopAll() {
+        const j = await api("/api/stop", {});
+        if (j.success) toast("Đã dừng kịch bản");
+      }
+      async function belt(a, v) {
+        const j = await api("/api/belt", {
+          action: a,
+          value: v !== undefined ? +v : undefined,
+        });
+        if (j.success && a !== "speed")
+          toast(a === "start" ? "Băng chuyền chạy" : "Băng chuyền dừng");
+      }
+
+      /* ---------- Kịch bản ---------- */
+      function curKey() {
+        return !target
+          ? null
+          : phase === 1
+            ? target + "_pick"
+            : "place_" + target;
+      }
+      function setPhase(p) {
+        phase = p;
+        target = null;
+        renderScn();
+      }
+      function renderScn() {
+        if (!S) return;
+        buildBoth();
+        $("tab1").classList.toggle("on", phase === 1);
+        $("tab2").classList.toggle("on", phase === 2);
+        const items =
+          phase === 1
+            ? S.zones.map((z) => ({
+                id: z,
+                label: "Vùng " + z.replace("zone", ""),
+              }))
+            : S.categories.map((c) => ({
+                id: c.name,
+                label: (CAT_ICON[c.name] || "") + " " + c.label,
+                color: c.color,
+              }));
+        if (!target || !items.some((x) => x.id === target))
+          target = items[0] ? items[0].id : null;
+        $("targets").innerHTML = items
+          .map((x) => {
+            const k = phase === 1 ? x.id + "_pick" : "place_" + x.id;
+            const n = (scn[k] || []).length;
+            return `<div class="target ${x.color ? "cat-t" : ""} ${x.id === target ? "on" : ""} ${n ? "has" : ""}" ${x.color ? `style="--c:${x.color}"` : ""}
+            onclick="pickTarget('${x.id}')">${x.label}<span class="n">${n ? n + " bước" : "trống"}</span></div>`;
+          })
+          .join("");
+        $("phaseHint").innerHTML =
+          phase === 1
+            ? "Di chuyển cánh tay bằng thanh trượt tới vị trí <b>mở gắp → hạ xuống → kẹp → nâng lên → đưa tới điểm trung chuyển</b>, mỗi vị trí bấm “Lưu vị trí hiện tại”. Kịch bản này dùng cho vùng đã chọn (theo Camera 1)."
+            : "Di chuyển cánh tay tới <b>thùng của nhóm trái cây</b> đã chọn (🍂 Hỏng / 🍎 Chín / 🍏 Chưa chín) rồi mở gắp để thả. Mỗi vị trí bấm “Lưu vị trí hiện tại”. Bước cuối nên quay về an toàn.";
+        const key = curKey();
+        const steps = key ? scn[key] || [] : [];
+        const label = items.find((x) => x.id === target);
+        $("scnTitle").textContent = label ? label.label : "";
+        $("steps").innerHTML = steps.length
+          ? steps
+              .map(
+                (s, i) => `
+    <div class="step"><div class="idx">${i + 1}</div><div class="ang">${s.map((a, j) => S.servo_names[j][0] + ":" + a).join("  ")}</div>
+    <div class="ops"><button title="Đi tới vị trí" onclick="gotoStep(${i})">⌖</button><button title="Lên" onclick="moveStep(${i},-1)">↑</button><button title="Xuống" onclick="moveStep(${i},1)">↓</button><button title="Xóa" onclick="delStep(${i})">✕</button></div></div>`,
+              )
+              .join("")
+          : '<div class="empty">Chưa có bước nào. Chỉnh cánh tay rồi bấm “Lưu vị trí hiện tại”.</div>';
+      }
+      function pickTarget(t) {
+        target = t;
+        renderScn();
+      }
+      async function saveSteps(steps) {
+        const k = curKey();
+        if (!k) return;
+        const j = await api("/api/scenarios/" + k, { steps });
+        if (j.success) {
+          scn[k] = j.steps;
+          renderScn();
+        }
+      }
+      async function addStep() {
+        const k = curKey();
+        if (!k) return;
+        const j = await api("/api/scenarios/" + k + "/append", { angles });
+        if (j.success) {
+          scn[k] = j.steps;
+          renderScn();
+          toast("Đã lưu bước " + j.steps.length);
+        }
+      }
+      function gotoStep(i) {
+        const s = (scn[curKey()] || [])[i];
+        if (!s) return;
+        s.forEach((a, j) => {
+          setAngle(j, a);
+          api("/api/servo", { id: j, angle: a });
+        });
+      }
+      function delStep(i) {
+        const s = [...(scn[curKey()] || [])];
+        s.splice(i, 1);
+        saveSteps(s);
+      }
+      function moveStep(i, d) {
+        const s = [...(scn[curKey()] || [])];
+        const j = i + d;
+        if (j < 0 || j >= s.length) return;
+        [s[i], s[j]] = [s[j], s[i]];
+        saveSteps(s);
+      }
+      function undoStep() {
+        const s = [...(scn[curKey()] || [])];
+        s.pop();
+        saveSteps(s);
+      }
+      function clearScn() {
+        if (confirm("Xóa toàn bộ bước của kịch bản này?")) saveSteps([]);
+      }
+      let bothSig = "";
+      function buildBoth() {
+        const zSel = $("bothZone"),
+          cSel = $("bothCat");
+        // chỉ dựng lại khi số bước thay đổi (tránh đóng danh sách đang mở mỗi 1,2 giây)
+        const sig = JSON.stringify([
+          S.zones.map((z) => (scn[z + "_pick"] || []).length),
+          S.categories.map((c) => (scn["place_" + c.name] || []).length),
+        ]);
+        if (sig === bothSig) return;
+        bothSig = sig;
+        const zv = zSel.value,
+          cv = cSel.value;
+        zSel.innerHTML = S.zones
+          .map((z) => {
+            const n = (scn[z + "_pick"] || []).length;
+            return `<option value="${z}">Vùng ${z.replace("zone", "")} (${n ? n + " bước" : "trống"})</option>`;
+          })
+          .join("");
+        cSel.innerHTML = S.categories
+          .map((c) => {
+            const n = (scn["place_" + c.name] || []).length;
+            return `<option value="${c.name}">${CAT_ICON[c.name] || ""} ${c.label} (${n ? n + " bước" : "trống"})</option>`;
+          })
+          .join("");
+        if (zv) zSel.value = zv;
+        if (cv) cSel.value = cv;
+      }
+      async function playBoth() {
+        const zone = $("bothZone").value,
+          category = $("bothCat").value;
+        const j = await api("/api/scenarios/play-both", { zone, category });
+        if (j.success) {
+          toast(`Đang chạy liền mạch ${j.steps} bước (gắp + thả)`);
+          $("bothInfo").textContent = `Đã gửi ${j.steps} bước.`;
+        } else $("bothInfo").textContent = j.error || "";
+      }
+      async function playScn() {
+        const k = curKey();
+        if (!k) return;
+        const j = await api("/api/scenarios/" + k + "/play", {});
+        if (j.success) toast("Đang chạy thử kịch bản");
+      }
+
+      /* ---------- ROI / cấu hình ---------- */
+      function showRoi() {
+        const r = rois[roiCam];
+        $("roiX").value = r[0] * 100;
+        $("roiY").value = r[1] * 100;
+        $("roiW").value = r[2] * 100;
+        $("roiH").value = r[3] * 100;
+        $("roiTab1").classList.toggle("on", roiCam === 1);
+        $("roiTab2").classList.toggle("on", roiCam === 2);
+        labels();
+      }
+      function setRoiCam(c) {
+        roiCam = c;
+        showRoi();
+      }
+      function labels() {
+        $("roiXv").textContent = $("roiX").value + "%";
+        $("roiYv").textContent = $("roiY").value + "%";
+        $("roiWv").textContent = $("roiW").value + "%";
+        $("roiHv").textContent = $("roiH").value + "%";
+        $("confV").textContent = (+$("confR").value / 100).toFixed(2);
+        $("agV").textContent = $("agR").value + "%";
+        $("rpV").textContent = $("rpR").value;
+        $("rvV").textContent = $("rvR").value;
+        $("stV").textContent = (+$("stR").value / 10).toFixed(1) + " s";
+        $("asV").textContent = +$("asR").value ? $("asR").value + " s" : "tắt";
+      }
+      function roiChange() {
+        const x = +$("roiX").value / 100,
+          y = +$("roiY").value / 100;
+        rois[roiCam] = [
+          x,
+          y,
+          Math.min(+$("roiW").value / 100, 1 - x),
+          Math.min(+$("roiH").value / 100, 1 - y),
+        ];
+        cfgChange();
+      }
+      function cfgChange() {
+        labels();
+        clearTimeout(cfgTimer);
+        cfgTimer = setTimeout(saveCfg, 300);
+      }
+      async function saveCfg() {
+        await api("/api/config", {
+          roi: rois[1],
+          roi2: rois[2],
+          min_conf: +$("confR").value / 100,
+          min_agree: +$("agR").value / 100,
+          r_pick: +$("rpR").value,
+          r_verify: +$("rvR").value,
+          live_detect: $("liveChk").checked,
+          merge_phases: $("mergeChk").checked,
+          use_fuzzy: $("fuzzyChk").checked,
+          settle_s: +$("stR").value / 10,
+          auto_skip_s: +$("asR").value,
+        });
+      }
+      async function testDetect() {
+        toast(
+          "Đang nhận diện bằng " +
+            (S && S.cameras["2"].target >= 0 ? "2 camera…" : "camera 1…"),
+        );
+        const j = await api("/api/test-detect", {});
+        if (j.success)
+          toast(`Thấy ${j.cat_label} (${j.cls}, ${j.conf}) ở ${j.zone}`);
+        else if (j.reason) toast("Không nhận diện: " + j.reason, true);
+        refresh();
+      }
+
+      /* ---------- Làm mới trạng thái ---------- */
+      let firstLoad = true;
+      async function refresh() {
+        const j = await api("/api/state");
+        if (!j.servo_names) return;
+        S = j;
+        if (firstLoad) {
+          firstLoad = false;
+          buildServos(j.servo_names);
+          buildPcaMap(j.servo_names, j.config.pca_map || PCA_DEFAULT);
+          const c = j.config;
+          rois = { 1: c.roi, 2: c.roi2 || [0, 0, 1, 1] };
+          $("confR").value = c.min_conf * 100;
+          $("agR").value = (c.min_agree || 0.6) * 100;
+          $("rpR").value = c.r_pick;
+          $("rvR").value = c.r_verify;
+          $("liveChk").checked = c.live_detect;
+          $("mergeChk").checked = c.merge_phases !== false;
+          $("fuzzyChk").checked = !!c.use_fuzzy;
+          $("stR").value = (c.settle_s != null ? c.settle_s : 0.6) * 10;
+          $("asR").value = c.auto_skip_s || 0;
+          showRoi();
+          const sc = await api("/api/scenarios");
+          scn = sc.scenarios || {};
+          reloadVideo();
+        }
+        for (const k in j.step_counts) {
+          if (!(k in scn) || scn[k].length !== j.step_counts[k]) {
+            const sc = await api("/api/scenarios");
+            scn = sc.scenarios || {};
+            break;
+          }
+        }
+        $("chUart").textContent = "UART: " + (j.connected ? j.port : "ngắt");
+        $("chUart").className = "chip " + (j.connected ? "on" : "");
+        for (const s of ["1", "2"]) {
+          const c = j.cameras[s];
+          const on = c.open != null,
+            off = c.target < 0;
+          $("chCam" + s).textContent =
+            `Cam ${s}: ` +
+            (off
+              ? "tắt"
+              : on
+                ? "camera " + c.open
+                : "chưa mở được " + c.target);
+          $("chCam" + s).className = "chip " + (off ? "" : on ? "on" : "bad");
+          $("dot" + s).className = "dot" + (on ? " on" : "");
+        }
+        $("chModel").textContent =
+          "Model: " + (j.model_ready ? "sẵn sàng" : "chưa có taiche.pt");
+        $("chModel").className = "chip " + (j.model_ready ? "on" : "warn");
+        $("btnConn").textContent = j.connected ? "Ngắt" : "Kết nối";
+        const pb = $("btnPause");
+        pb.textContent = j.paused
+          ? "▶ TIẾP TỤC chạy tự động"
+          : "⏸ TẠM DỪNG cánh tay (tắt tự gắp)";
+        pb.className = "btn " + (j.paused ? "ok" : "danger");
+        $("jobBox").className = "state " + j.job.stage;
+        $("jobStage").textContent = j.job.stage;
+        $("jobNote").textContent = j.job.note;
+        const r = j.last_result;
+        const votes = (v) =>
+          Object.entries(v || {})
+            .map(([k, n]) => `${catOf(k).label}: ${n}`)
+            .join(" · ");
+        $("resultBox").innerHTML =
+          r && r.ok
+            ? `Lần nhận diện cuối: ${catBadge(r.cat)} <small>(lớp <b>${r.cls}</b>)</small> · tin cậy <b>${r.conf}</b> · <b>${r.zone}</b><br>
+             <small>Cam 1: ${r.frames}/5 frame${r.cam2 ? ` · Cam 2: ${r.frames2}/5 frame` : " · Cam 2 tắt"} · phiếu: ${votes(r.votes)} (${Math.round(r.agree * 100)}% thống nhất)${r.votes_cam ? `<br>Cam 1: ${votes(r.votes_cam["1"])} · Cam 2: ${votes(r.votes_cam["2"]) || "—"}` : ""}</small>`
+            : r && r.reason
+              ? `Lần nhận diện cuối: <span style="color:#b45309">${r.reason}</span>`
+              : "Chưa có kết quả nhận diện.";
+        const f = j.fuzzy;
+        if (f && f.memberships) {
+          const mu = (n, o) =>
+            Object.entries(o)
+              .map(
+                ([k, v]) =>
+                  `<div class="mu"><span>${n} ${k.toUpperCase()}</span><div><b style="width:${v * 100}%"></b></div><span>${v}</span></div>`,
+              )
+              .join("");
+          $("fzBox").innerHTML =
+            `<div>${f.cat ? catBadge(f.cat) + " · " : ""}conf = <b>${f.conf}</b> · e = <b>${f.e}</b> → R = <b>${f.R}</b> <span class="act ${f.action}">${f.action}</span></div>
+      <div class="rbar"><i style="left:calc(${f.R}% - 2px)"></i></div>
+      ${mu("conf", f.memberships.conf)}${mu("e", f.memberships.e)}
+      <div style="margin-top:8px">Luật được kích hoạt:</div>` +
+            (f.rules
+              .map((x) => `<div>• ${x.rule} <b>(${x.strength})</b></div>`)
+              .join("") || "<div>—</div>");
+        }
+        $("modeHint").innerHTML = j.config.use_fuzzy
+          ? "Đang dùng <b>logic mờ</b>: chỉ gắp khi R ≥ ngưỡng PICK; VERIFY/REJECT thì giữ băng tải."
+          : "Đang <b>điều khiển theo kết quả model</b>: model nhận ra nhóm trái cây + vùng là gắp và thả ngay. Logic mờ bên dưới chỉ để xem/báo cáo.";
+        renderBins();
+        renderScn();
+      }
+      loadPorts();
+      loadCameras();
+      refresh();
+      setInterval(refresh, 1200);
+    </script>
+  </body>
+</html>
