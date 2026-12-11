@@ -1,8 +1,4 @@
-"""
-Robot phan loai rac 3 nhom: NGUY HAI / TAI CHE / KHONG TAI CHE
-ESP32-S3 + canh tay 6 bac + bang tai + 2 camera + YOLOv8 + logic mo
-
-Chay:  python taiche.py     roi mo  http://localhost:5000
+"""Chay:  python traicay.py     roi mo  http://localhost:5000
 """
 import json
 import os
@@ -42,7 +38,7 @@ CONFIG_FILE = os.path.join(DATA_DIR, "config.json")
 # ============================================================================
 # CAU HINH
 # ============================================================================
-MODEL_PATH = os.path.join(BASE_DIR, "taiche.pt")   # model YOLOv8
+MODEL_PATH = os.path.join(BASE_DIR, "traicay.pt")   # model YOLOv8
 SERVER_HOST = "0.0.0.0"
 SERVER_PORT = 5000
 DEFAULT_BAUD = 115200

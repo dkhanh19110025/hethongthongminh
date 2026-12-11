@@ -21,8 +21,8 @@
   "auto_skip_s": 0.0,
   "use_fuzzy": false,
   "merge_phases": true,
-  "camera": 1,
-  "camera2": 2,
+  "camera": 2,
+  "camera2": 1,
   "class_map": {},
   "pca_map": [
     0,
