@@ -1,5 +1,5 @@
 """PostgreSQL (quan ly bang pgAdmin 4): nguoi dung (users) + su kien nhan dien/gap (events).
-Ket noi qua bien moi truong DATABASE_URL, vi du: postgresql://postgres:MATKHAU@localhost:5432/taiche
+Ket noi qua bien moi truong DATABASE_URL, vi du: postgresql://postgres:MATKHAU@localhost:5432/phanloai
 """
 import os
 from contextlib import closing
@@ -15,7 +15,7 @@ if os.path.exists(_ENV):                       # doc KEY=VALUE tu file .env (kho
         if _k and not _k.startswith("#"):
             os.environ.setdefault(_k.strip(), _v.strip().strip('"'))
 
-DSN = os.environ.get("DATABASE_URL", "postgresql://postgres@localhost:5432/taiche")
+DSN = os.environ.get("DATABASE_URL", "postgresql://postgres@localhost:5432/phanloai")
 ROLES = ("admin", "viewer")
 # Tai khoan co dinh (viewer = "nguoi dung"). Admin con phai nhap ma gui ve email.
 FIXED_USERS = (("duykhanh", "123456789", "admin"), ("nhom6", "123456789", "viewer"))
@@ -32,7 +32,7 @@ def _run(sql, args=()):
 
 
 def init():
-    """Tao bang neu chua co (giong schema.sql). Database 'taiche' phai tao san trong pgAdmin."""
+    """Tao bang neu chua co (giong schema.sql). Database 'phanloai' phai tao san trong pgAdmin."""
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "schema.sql"), encoding="utf-8") as f:
         _run(f.read())
     for name, pw, role in FIXED_USERS:          # tai khoan co dinh: moi lan khoi dong dat lai dung mat khau nay

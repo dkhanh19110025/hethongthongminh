@@ -4,217 +4,945 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Đăng nhập · Robot phân loại trái cây</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
     <style>
       :root {
-        --bg: #0b1220;
-        --card: rgba(22, 31, 50, 0.78);
-        --line: rgba(255, 255, 255, 0.1);
-        --text: #e8edf5;
-        --muted: #9aa8bd;
-        --accent: #fb923c;
-        --accent-2: #34d399;
-        --err: #fca5a5;
-        --focus: #7dd3fc;
+        --bg: #f4fbf6;
+        --surface: #ffffff;
+        --surface-soft: #f3f9f5;
+        --line: #dbeae0;
+        --line-strong: #c2dccb;
+        --text: #10261c;
+        --text-soft: #3c574a;
+        --muted: #5d786b;
+
+        --emerald: #10b981;
+        --emerald-deep: #059669;
+        --emerald-soft: #ecfdf5;
+        --emerald-ring: rgba(16, 185, 129, 0.18);
+
+        --citrus: #f97316;
+        --citrus-deep: #ea580c;
+        --citrus-soft: #fff7ed;
+        --citrus-ring: rgba(249, 115, 22, 0.18);
+
+        --err-bg: #fef2f2;
+        --err-line: #fecaca;
+        --err-text: #dc2626;
+        --ok-bg: #ecfdf5;
+        --ok-line: #a7f3d0;
+        --ok-text: #047857;
+
+        --active: var(--emerald);
+        --active-deep: var(--emerald-deep);
+        --active-ring: var(--emerald-ring);
       }
-      * { box-sizing: border-box; }
+
+      * {
+        box-sizing: border-box;
+      }
+
       body {
         margin: 0;
         min-height: 100vh;
         min-height: 100dvh;
         display: grid;
         place-items: center;
-        padding: 20px;
-        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        padding: 24px 18px;
+        font-family: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
         color: var(--text);
-        background:
-          radial-gradient(600px 400px at 12% 8%, rgba(251, 146, 60, 0.28), transparent 70%),
-          radial-gradient(640px 440px at 92% 96%, rgba(52, 211, 153, 0.22), transparent 70%),
-          radial-gradient(420px 300px at 85% 10%, rgba(250, 204, 21, 0.12), transparent 70%),
-          var(--bg);
+        background-color: var(--bg);
+        background-image:
+          radial-gradient(760px 520px at 8% 6%, rgba(167, 243, 208, 0.72), transparent 68%),
+          radial-gradient(680px 500px at 94% 12%, rgba(254, 215, 170, 0.55), transparent 68%),
+          radial-gradient(660px 480px at 88% 95%, rgba(186, 230, 253, 0.5), transparent 70%),
+          radial-gradient(560px 420px at 12% 92%, rgba(254, 240, 138, 0.45), transparent 68%);
+        position: relative;
+        overflow-x: hidden;
       }
-      .card {
+
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background-image: radial-gradient(rgba(16, 185, 129, 0.12) 1px, transparent 1px);
+        background-size: 28px 28px;
+        mask-image: radial-gradient(circle at center, rgba(0, 0, 0, 0.65), transparent 85%);
+        -webkit-mask-image: radial-gradient(circle at center, rgba(0, 0, 0, 0.65), transparent 85%);
+      }
+
+      .shell {
+        position: relative;
         width: 100%;
-        max-width: 420px;
-        padding: 32px 28px 28px;
-        background: var(--card);
-        border: 1px solid var(--line);
-        border-radius: 22px;
-        backdrop-filter: blur(16px);
-        -webkit-backdrop-filter: blur(16px);
-        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+        max-width: 940px;
+        display: grid;
+        grid-template-columns: 1.06fr 1fr;
+        background: var(--surface);
+        border: 1px solid rgba(255, 255, 255, 0.9);
+        border-radius: 28px;
+        overflow: hidden;
+        box-shadow:
+          0 28px 70px -20px rgba(16, 76, 52, 0.16),
+          0 10px 28px -10px rgba(16, 76, 52, 0.08),
+          0 0 0 1px rgba(16, 185, 129, 0.12);
+        animation: rise 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
       }
-      .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; }
-      .logo {
-        width: 52px; height: 52px; flex: none;
-        display: grid; place-items: center;
-        border-radius: 15px;
-        background: linear-gradient(135deg, var(--accent), #facc15);
-        color: #1a1204;
-      }
-      h1 { margin: 0; font-size: 19px; line-height: 1.25; }
-      .sub { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
 
-      .tabs {
-        display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
-        padding: 4px; margin-bottom: 22px;
-        background: rgba(255, 255, 255, 0.05);
-        border: 1px solid var(--line);
+      .shell[data-mode="admin"] {
+        --active: var(--citrus);
+        --active-deep: var(--citrus-deep);
+        --active-ring: var(--citrus-ring);
+      }
+
+      @keyframes rise {
+        from {
+          opacity: 0;
+          transform: translateY(14px) scale(0.99);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+      }
+
+      /* ---- Left Showcase Panel ---- */
+      .showcase {
+        position: relative;
+        padding: 40px 38px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 28px;
+        background: linear-gradient(155deg, #ecfdf5 0%, #dcfce7 46%, #fef9c3 100%);
+        border-right: 1px solid rgba(16, 185, 129, 0.12);
+        overflow: hidden;
+      }
+
+      .showcase::before,
+      .showcase::after {
+        content: "";
+        position: absolute;
+        border-radius: 50%;
+        pointer-events: none;
+      }
+
+      .showcase::before {
+        width: 260px;
+        height: 260px;
+        top: -90px;
+        right: -80px;
+        background: radial-gradient(circle, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0));
+      }
+
+      .showcase::after {
+        width: 240px;
+        height: 240px;
+        bottom: -95px;
+        left: -70px;
+        background: radial-gradient(circle, rgba(52, 211, 153, 0.28), rgba(52, 211, 153, 0));
+      }
+
+      .showcase-top {
+        position: relative;
+        z-index: 1;
+      }
+
+      .pill-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 14px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.86);
+        border: 1px solid rgba(16, 185, 129, 0.22);
+        color: #065f46;
+        font-size: 12.5px;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        box-shadow: 0 4px 14px rgba(16, 185, 129, 0.08);
+        backdrop-filter: blur(8px);
+      }
+
+      .pill-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--emerald);
+        box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.22);
+      }
+
+      .hero-title {
+        margin: 22px 0 12px;
+        font-size: 29px;
+        line-height: 1.24;
+        font-weight: 800;
+        letter-spacing: -0.025em;
+        color: #0d2b1f;
+      }
+
+      .hero-title span {
+        background: linear-gradient(120deg, #059669 0%, #10b981 55%, #f59e0b 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+
+      .hero-desc {
+        margin: 0;
+        font-size: 14.5px;
+        line-height: 1.6;
+        color: #365647;
+      }
+
+      /* Visual AI Preview Card inside Left Panel */
+      .preview-card {
+        position: relative;
+        z-index: 1;
+        padding: 18px;
+        border-radius: 20px;
+        background: rgba(255, 255, 255, 0.82);
+        border: 1px solid rgba(255, 255, 255, 0.95);
+        box-shadow:
+          0 16px 36px -14px rgba(16, 76, 52, 0.14),
+          inset 0 1px 0 rgba(255, 255, 255, 0.9);
+        backdrop-filter: blur(12px);
+      }
+
+      .preview-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 14px;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #355446;
+      }
+
+      .preview-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: #ecfdf5;
+        color: #047857;
+        font-size: 11.5px;
+        font-weight: 700;
+      }
+
+      .fruit-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+      }
+
+      .fruit-tile {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        padding: 10px 12px;
         border-radius: 14px;
+        background: #ffffff;
+        border: 1px solid rgba(16, 185, 129, 0.12);
+        box-shadow: 0 3px 10px rgba(16, 76, 52, 0.04);
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
       }
+
+      .fruit-tile:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 18px rgba(16, 76, 52, 0.09);
+      }
+
+      .fruit-icon {
+        width: 38px;
+        height: 38px;
+        flex: none;
+        border-radius: 11px;
+        display: grid;
+        place-items: center;
+      }
+
+      .fruit-icon svg {
+        width: 22px;
+        height: 22px;
+      }
+
+      .fruit-icon.tao {
+        background: #fef2f2;
+        color: #e11d48;
+      }
+
+      .fruit-icon.chanh {
+        background: #f7fee7;
+        color: #65a30d;
+      }
+
+      .fruit-icon.khac {
+        background: #f1f5f9;
+        color: #475569;
+      }
+
+      .fruit-meta b {
+        display: block;
+        font-size: 13.5px;
+        font-weight: 700;
+        color: var(--text);
+        line-height: 1.25;
+      }
+
+      .fruit-meta span {
+        display: block;
+        font-size: 11.5px;
+        color: var(--muted);
+        margin-top: 1px;
+      }
+
+      .showcase-foot {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        flex-wrap: wrap;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #2f5443;
+      }
+
+      .foot-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .foot-item svg {
+        width: 16px;
+        height: 16px;
+        color: #059669;
+      }
+
+      /* ---- Right Form Panel ---- */
+      .form-pane {
+        padding: 42px 40px 38px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        background: var(--surface);
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin-bottom: 26px;
+      }
+
+      .logo {
+        width: 50px;
+        height: 50px;
+        flex: none;
+        display: grid;
+        place-items: center;
+        border-radius: 15px;
+        background: linear-gradient(135deg, #10b981 0%, #34d399 55%, #fbbf24 100%);
+        color: #ffffff;
+        box-shadow: 0 10px 22px -8px rgba(16, 185, 129, 0.55);
+      }
+
+      .brand h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        line-height: 1.25;
+        color: var(--text);
+      }
+
+      .sub {
+        margin: 3px 0 0;
+        font-size: 13.5px;
+        color: var(--muted);
+      }
+
+      /* Segmented Tabs */
+      .tabs {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        padding: 5px;
+        margin-bottom: 22px;
+        background: var(--surface-soft);
+        border: 1px solid var(--line);
+        border-radius: 15px;
+      }
+
       .tab {
-        display: flex; align-items: center; justify-content: center; gap: 8px;
-        min-height: 44px; padding: 0 10px;
-        border: 0; border-radius: 10px;
-        background: transparent; color: var(--muted);
-        font: inherit; font-weight: 600; font-size: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-height: 44px;
+        padding: 0 12px;
+        border: 1px solid transparent;
+        border-radius: 11px;
+        background: transparent;
+        color: var(--muted);
+        font: inherit;
+        font-weight: 600;
+        font-size: 14px;
         cursor: pointer;
-        transition: background 0.18s, color 0.18s;
-      }
-      .tab:hover { color: var(--text); }
-      .tab[aria-selected="true"] { background: rgba(255, 255, 255, 0.12); color: var(--text); }
-      .tab svg { width: 18px; height: 18px; }
-
-      .field { margin-bottom: 16px; }
-      label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
-      .input-wrap { position: relative; }
-      input {
-        width: 100%; height: 48px; padding: 0 14px;
-        background: rgba(8, 13, 24, 0.7); color: var(--text);
-        border: 1px solid var(--line); border-radius: 12px;
-        font: inherit; font-size: 16px;
-        transition: border-color 0.18s, box-shadow 0.18s;
-      }
-      input::placeholder { color: #66758d; }
-      input:hover { border-color: rgba(255, 255, 255, 0.22); }
-      input:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px rgba(125, 211, 252, 0.25); }
-      .input-wrap input { padding-right: 52px; }
-      .eye {
-        position: absolute; top: 2px; right: 2px;
-        width: 44px; height: 44px;
-        display: grid; place-items: center;
-        border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer;
-      }
-      .eye:hover { color: var(--text); }
-      .eye svg { width: 20px; height: 20px; }
-      #code {
-        height: 58px; text-align: center; font-size: 28px; font-weight: 700;
-        letter-spacing: 0.5em; padding: 0 0 0 0.5em;
-        font-variant-numeric: tabular-nums;
+        transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
       }
 
-      .btn {
-        width: 100%; min-height: 48px; margin-top: 4px;
-        display: flex; align-items: center; justify-content: center; gap: 10px;
-        border: 0; border-radius: 12px;
-        background: linear-gradient(135deg, var(--accent), #f59e0b);
-        color: #1a1204; font: inherit; font-size: 15px; font-weight: 700;
-        cursor: pointer;
-        transition: transform 0.12s, filter 0.18s, opacity 0.18s;
+      .tab:hover {
+        color: var(--text);
       }
-      .btn:hover { filter: brightness(1.06); }
-      .btn:active { transform: scale(0.985); }
-      .btn[disabled] { opacity: 0.6; cursor: progress; }
-      .btn.admin { background: linear-gradient(135deg, var(--accent-2), #10b981); }
-      .spin {
-        width: 18px; height: 18px; border-radius: 50%;
-        border: 2px solid rgba(26, 18, 4, 0.3); border-top-color: #1a1204;
-        animation: sp 0.7s linear infinite; display: none;
-      }
-      .btn[disabled] .spin { display: block; }
-      @keyframes sp { to { transform: rotate(360deg); } }
 
+      .tab[aria-selected="true"] {
+        background: #ffffff;
+        color: var(--text);
+        border-color: rgba(16, 185, 129, 0.16);
+        box-shadow: 0 4px 12px rgba(16, 76, 52, 0.08);
+      }
+
+      .tab[data-tab="user"][aria-selected="true"] svg {
+        color: var(--emerald-deep);
+      }
+
+      .tab[data-tab="admin"][aria-selected="true"] {
+        border-color: rgba(249, 115, 22, 0.22);
+      }
+
+      .tab[data-tab="admin"][aria-selected="true"] svg {
+        color: var(--citrus-deep);
+      }
+
+      .tab svg {
+        width: 18px;
+        height: 18px;
+        transition: color 0.2s ease;
+      }
+
+      /* Admin Notice */
       .note {
-        display: flex; gap: 10px; align-items: flex-start;
-        margin: 0 0 16px; padding: 11px 13px;
-        font-size: 13px; line-height: 1.45; color: var(--muted);
-        background: rgba(52, 211, 153, 0.08);
-        border: 1px solid rgba(52, 211, 153, 0.25); border-radius: 12px;
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        margin: 0 0 18px;
+        padding: 12px 14px;
+        font-size: 13px;
+        line-height: 1.5;
+        color: #9a3412;
+        background: #fff7ed;
+        border: 1px solid #fed7aa;
+        border-radius: 13px;
       }
-      .note svg { width: 18px; height: 18px; flex: none; margin-top: 1px; color: var(--accent-2); }
-      .err { min-height: 20px; margin: 12px 0 0; font-size: 13px; color: var(--err); }
-      .row { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; gap: 8px; }
+
+      .note svg {
+        width: 18px;
+        height: 18px;
+        flex: none;
+        margin-top: 1px;
+        color: var(--citrus-deep);
+      }
+
+      /* Form Fields */
+      .field {
+        margin-bottom: 16px;
+      }
+
+      label {
+        display: block;
+        margin-bottom: 7px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-soft);
+      }
+
+      .input-wrap {
+        position: relative;
+      }
+
+      .lead-ico {
+        position: absolute;
+        top: 50%;
+        left: 14px;
+        transform: translateY(-50%);
+        width: 19px;
+        height: 19px;
+        color: #7c9688;
+        pointer-events: none;
+        transition: color 0.18s ease;
+      }
+
+      input {
+        width: 100%;
+        height: 48px;
+        padding: 0 14px;
+        background: #fbfdfc;
+        color: var(--text);
+        border: 1.5px solid var(--line);
+        border-radius: 13px;
+        font: inherit;
+        font-size: 15px;
+        transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+      }
+
+      .has-lead input {
+        padding-left: 44px;
+      }
+
+      .has-trail input {
+        padding-right: 48px;
+      }
+
+      input::placeholder {
+        color: #93aba0;
+      }
+
+      input:hover {
+        border-color: var(--line-strong);
+        background: #ffffff;
+      }
+
+      input:focus {
+        outline: none;
+        background: #ffffff;
+        border-color: var(--active);
+        box-shadow: 0 0 0 4px var(--active-ring);
+      }
+
+      .input-wrap:focus-within .lead-ico {
+        color: var(--active-deep);
+      }
+
+      .eye {
+        position: absolute;
+        top: 2px;
+        right: 2px;
+        width: 44px;
+        height: 44px;
+        display: grid;
+        place-items: center;
+        border: 0;
+        border-radius: 11px;
+        background: transparent;
+        color: #7c9688;
+        cursor: pointer;
+        transition: color 0.18s ease, background 0.18s ease;
+      }
+
+      .eye:hover {
+        color: var(--text);
+        background: var(--surface-soft);
+      }
+
+      .eye svg {
+        width: 20px;
+        height: 20px;
+      }
+
+      /* OTP Code Field */
+      .otp-badge {
+        width: 48px;
+        height: 48px;
+        border-radius: 14px;
+        display: grid;
+        place-items: center;
+        margin-bottom: 14px;
+        background: #fff7ed;
+        border: 1px solid #fed7aa;
+        color: var(--citrus-deep);
+      }
+
+      .otp-badge svg {
+        width: 24px;
+        height: 24px;
+      }
+
+      #code {
+        height: 60px;
+        text-align: center;
+        font-size: 28px;
+        font-weight: 800;
+        letter-spacing: 0.48em;
+        padding: 0 0 0 0.48em;
+        font-variant-numeric: tabular-nums;
+        background: #f8fcfa;
+      }
+
+      /* Primary Button */
+      .btn {
+        width: 100%;
+        min-height: 50px;
+        margin-top: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        border: 0;
+        border-radius: 13px;
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        color: #ffffff;
+        font: inherit;
+        font-size: 15px;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        cursor: pointer;
+        box-shadow: 0 12px 24px -8px rgba(5, 150, 105, 0.48);
+        transition: transform 0.14s ease, filter 0.18s ease, box-shadow 0.2s ease, opacity 0.18s ease;
+      }
+
+      .btn:hover:not([disabled]) {
+        filter: brightness(1.04);
+        transform: translateY(-1px);
+        box-shadow: 0 16px 28px -8px rgba(5, 150, 105, 0.55);
+      }
+
+      .btn:active:not([disabled]) {
+        transform: translateY(0) scale(0.99);
+      }
+
+      .btn[disabled] {
+        opacity: 0.65;
+        cursor: progress;
+      }
+
+      .btn.admin {
+        background: linear-gradient(135deg, #fb923c 0%, #ea580c 100%);
+        box-shadow: 0 12px 24px -8px rgba(234, 88, 12, 0.44);
+      }
+
+      .btn.admin:hover:not([disabled]) {
+        box-shadow: 0 16px 28px -8px rgba(234, 88, 12, 0.52);
+      }
+
+      .spin {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        border: 2.5px solid rgba(255, 255, 255, 0.35);
+        border-top-color: #ffffff;
+        animation: sp 0.7s linear infinite;
+        display: none;
+      }
+
+      .btn[disabled] .spin {
+        display: block;
+      }
+
+      @keyframes sp {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      /* Error / Status feedback */
+      .err {
+        min-height: 22px;
+        margin: 14px 0 0;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--err-text);
+        border-radius: 11px;
+        transition: all 0.2s ease;
+      }
+
+      .err:not(:empty) {
+        padding: 10px 13px;
+        background: var(--err-bg);
+        border: 1px solid var(--err-line);
+      }
+
+      .err.ok:not(:empty) {
+        color: var(--ok-text);
+        background: var(--ok-bg);
+        border-color: var(--ok-line);
+      }
+
+      /* Step 2 typography & row */
+      h2 {
+        margin: 0 0 6px;
+        font-size: 20px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: var(--text);
+      }
+
+      .lead {
+        margin: 0 0 20px;
+        font-size: 14px;
+        line-height: 1.55;
+        color: var(--muted);
+      }
+
+      .lead b {
+        color: var(--text);
+        font-weight: 700;
+      }
+
+      .row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-top: 14px;
+        gap: 8px;
+      }
+
       .link {
-        min-height: 44px; padding: 0 6px;
-        border: 0; background: transparent; color: var(--focus);
-        font: inherit; font-size: 14px; cursor: pointer; border-radius: 8px;
+        min-height: 40px;
+        padding: 0 10px;
+        border: 0;
+        background: transparent;
+        color: var(--emerald-deep);
+        font: inherit;
+        font-size: 13.5px;
+        font-weight: 600;
+        cursor: pointer;
+        border-radius: 9px;
+        transition: background 0.16s ease, color 0.16s ease;
       }
-      .link[disabled] { color: var(--muted); cursor: default; }
-      .link:hover:not([disabled]) { text-decoration: underline; }
-      h2 { margin: 0 0 6px; font-size: 18px; }
-      .lead { margin: 0 0 18px; font-size: 14px; line-height: 1.5; color: var(--muted); }
-      .lead b { color: var(--text); }
-      [hidden] { display: none !important; }
-      :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+      .shell[data-mode="admin"] .link {
+        color: var(--citrus-deep);
+      }
+
+      .link:hover:not([disabled]) {
+        background: var(--surface-soft);
+      }
+
+      .link[disabled] {
+        color: #93aba0;
+        cursor: default;
+      }
+
+      [hidden] {
+        display: none !important;
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--active);
+        outline-offset: 2px;
+      }
+
+      /* Responsive */
+      @media (max-width: 860px) {
+        body {
+          padding: 16px;
+        }
+        .shell {
+          max-width: 450px;
+          grid-template-columns: 1fr;
+          border-radius: 24px;
+        }
+        .showcase {
+          display: none;
+        }
+        .form-pane {
+          padding: 32px 26px 28px;
+        }
+      }
+
       @media (prefers-reduced-motion: reduce) {
-        * { transition: none !important; animation-duration: 0.01ms !important; }
+        * {
+          transition: none !important;
+          animation-duration: 0.01ms !important;
+        }
       }
     </style>
   </head>
   <body>
-    <main class="card">
-      <div class="brand">
-        <div class="logo" aria-hidden="true">
-          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 7c-3-2-8-1-8 5 0 5 3 9 6 9 1 0 1.5-.5 2-.5s1 .5 2 .5c3 0 6-4 6-9 0-6-5-7-8-5z" />
-            <path d="M12 7c0-2 1-4 3-5" />
-          </svg>
-        </div>
-        <div>
-          <h1>Robot phân loại trái cây</h1>
-          <p class="sub">Quýt · Táo · Chanh · Không phải quả</p>
-        </div>
-      </div>
-
-      <!-- Bước 1: tên đăng nhập + mật khẩu -->
-      <form id="f1" novalidate>
-        <div class="tabs" role="tablist" aria-label="Loại tài khoản">
-          <button type="button" class="tab" role="tab" id="tab-user" aria-selected="true" data-tab="user">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 4-6 8-6s8 2 8 6" /></svg>
-            Người dùng
-          </button>
-          <button type="button" class="tab" role="tab" id="tab-admin" aria-selected="false" data-tab="admin">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" /><path d="M9 12l2 2 4-4" /></svg>
-            Admin
-          </button>
+    <main class="shell" id="shell" data-mode="user">
+      <!-- Panel giới thiệu sáng & tươi bên trái -->
+      <section class="showcase" aria-hidden="true">
+        <div class="showcase-top">
+          <div class="pill-badge">
+            <span class="pill-dot"></span>
+            Hệ thống AI thị giác · Nhóm 6
+          </div>
+          <h2 class="hero-title">
+            Phân loại trái cây<br />
+            <span>thông minh</span> &amp; tự động
+          </h2>
+          <p class="hero-desc">
+            Kết nối camera nhận diện YOLO, điều khiển cánh tay robot mượt mà và theo dõi thống kê phân loại trực quan.
+          </p>
         </div>
 
-        <p class="note" id="adminNote" hidden>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></svg>
-          <span>Admin cần thêm <b>mã 6 số</b> gửi về email để xác nhận.</span>
-        </p>
+        <div class="preview-card">
+          <div class="preview-head">
+            <span>Nhóm nhận diện hỗ trợ</span>
+            <span class="preview-tag">AI · 3 nhóm</span>
+          </div>
+          <div class="fruit-grid">
+            <div class="fruit-tile">
+              <div class="fruit-icon tao">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 7.5c-2.6-1.8-7-1-7 4.5 0 4.5 2.7 8 5.2 8 1 0 1.4-.4 1.8-.4s.8.4 1.8.4c2.5 0 5.2-3.5 5.2-8 0-5.5-4.4-6.3-7-4.5z" />
+                  <path d="M12 7.5c0-2 1-3.5 2.8-4.5" />
+                </svg>
+              </div>
+              <div class="fruit-meta">
+                <b>Táo</b>
+                <span>Nhận diện nhanh</span>
+              </div>
+            </div>
 
-        <div class="field">
-          <label for="u">Tên đăng nhập</label>
-          <input id="u" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Nhập tên đăng nhập" required />
-        </div>
-        <div class="field">
-          <label for="p">Mật khẩu</label>
-          <div class="input-wrap">
-            <input id="p" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu" required />
-            <button type="button" class="eye" id="eye" aria-label="Hiện mật khẩu" aria-pressed="false">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
-            </button>
+            <div class="fruit-tile">
+              <div class="fruit-icon chanh">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18.5 5.5c2 2 1.5 6.8-2.2 10.5s-8.5 4.2-10.5 2.2-1.5-6.8 2.2-10.5 8.5-4.2 10.5-2.2z" />
+                  <path d="M18.5 5.5l1.5-1.5" />
+                  <path d="M5.8 18.2L4.3 19.7" />
+                </svg>
+              </div>
+              <div class="fruit-meta">
+                <b>Chanh</b>
+                <span>Phân loại chính xác</span>
+              </div>
+            </div>
+
+            <div class="fruit-tile">
+              <div class="fruit-icon khac">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="4" y="4" width="16" height="16" rx="4" />
+                  <path d="M9 9l6 6M15 9l-6 6" />
+                </svg>
+              </div>
+              <div class="fruit-meta">
+                <b>Không phải quả</b>
+                <span>Tự động gắp bỏ</span>
+              </div>
+            </div>
           </div>
         </div>
-        <button class="btn" id="go1" type="submit"><span class="spin"></span><span id="go1t">Đăng nhập</span></button>
-        <p class="err" id="e1" role="alert"></p>
-      </form>
 
-      <!-- Bước 2 (chỉ admin): nhập mã email -->
-      <form id="f2" novalidate hidden>
-        <h2>Nhập mã xác nhận</h2>
-        <p class="lead">Đã gửi mã 6 số tới <b id="mail"></b>. Mã có hiệu lực 5 phút.</p>
-        <div class="field">
-          <label for="code">Mã xác nhận</label>
-          <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="••••••" required />
+        <div class="showcase-foot">
+          <span class="foot-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5" /></svg>
+            Điều khiển thời gian thực
+          </span>
+          <span class="foot-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6l7-3z" /></svg>
+            Xác thực Admin 2 lớp
+          </span>
         </div>
-        <button class="btn admin" id="go2" type="submit"><span class="spin"></span><span>Xác nhận và vào</span></button>
-        <p class="err" id="e2" role="alert"></p>
-        <div class="row">
-          <button type="button" class="link" id="back">← Quay lại</button>
-          <button type="button" class="link" id="resend" disabled>Gửi lại mã</button>
+      </section>
+
+      <!-- Panel đăng nhập bên phải -->
+      <section class="form-pane">
+        <div class="brand">
+          <div class="logo" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 7c-3-2-8-1-8 5 0 5 3 9 6 9 1 0 1.5-.5 2-.5s1 .5 2 .5c3 0 6-4 6-9 0-6-5-7-8-5z" />
+              <path d="M12 7c0-2 1-4 3-5" />
+            </svg>
+          </div>
+          <div>
+            <h1>Robot phân loại trái cây</h1>
+            <p class="sub">Đăng nhập vào hệ thống điều khiển</p>
+          </div>
         </div>
-      </form>
+
+        <!-- Bước 1: tên đăng nhập + mật khẩu -->
+        <form id="f1" novalidate>
+          <div class="tabs" role="tablist" aria-label="Loại tài khoản">
+            <button type="button" class="tab" role="tab" id="tab-user" aria-selected="true" data-tab="user">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
+              </svg>
+              Người dùng
+            </button>
+            <button type="button" class="tab" role="tab" id="tab-admin" aria-selected="false" data-tab="admin">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" />
+                <path d="M9 12l2 2 4-4" />
+              </svg>
+              Admin
+            </button>
+          </div>
+
+          <p class="note" id="adminNote" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="5" width="18" height="14" rx="2" />
+              <path d="M3 7l9 6 9-6" />
+            </svg>
+            <span>Tài khoản Admin cần thêm <b>mã 6 số</b> gửi về email để xác nhận.</span>
+          </p>
+
+          <div class="field">
+            <label for="u">Tên đăng nhập</label>
+            <div class="input-wrap has-lead">
+              <svg class="lead-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M5 20c0-3.5 3.1-5.5 7-5.5s7 2 7 5.5" />
+              </svg>
+              <input id="u" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Nhập tên đăng nhập" required />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="p">Mật khẩu</label>
+            <div class="input-wrap has-lead has-trail">
+              <svg class="lead-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="4" y="11" width="16" height="10" rx="2.5" />
+                <path d="M8 11V7.5a4 4 0 0 1 8 0V11" />
+              </svg>
+              <input id="p" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu" required />
+              <button type="button" class="eye" id="eye" aria-label="Hiện mật khẩu" aria-pressed="false">
+                <svg id="eyeShow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                <svg id="eyeHide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                  <path d="M17.94 17.94A10.9 10.9 0 0 1 12 19c-6 0-10-7-10-7a18.5 18.5 0 0 1 5.06-5.94" />
+                  <path d="M9.9 4.24A10.7 10.7 0 0 1 12 5c6 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19" />
+                  <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                  <path d="M2 2l20 20" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <button class="btn" id="go1" type="submit">
+            <span class="spin"></span>
+            <span id="go1t">Đăng nhập</span>
+          </button>
+          <p class="err" id="e1" role="alert"></p>
+        </form>
+
+        <!-- Bước 2 (chỉ admin): nhập mã email -->
+        <form id="f2" novalidate hidden>
+          <div class="otp-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="5" width="18" height="14" rx="2.5" />
+              <path d="M3 7.5l9 6 9-6" />
+            </svg>
+          </div>
+          <h2>Nhập mã xác nhận</h2>
+          <p class="lead">Đã gửi mã 6 số tới <b id="mail"></b>. Mã có hiệu lực trong 5 phút.</p>
+          <div class="field">
+            <label for="code">Mã xác nhận 6 chữ số</label>
+            <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="••••••" required />
+          </div>
+          <button class="btn admin" id="go2" type="submit">
+            <span class="spin"></span>
+            <span>Xác nhận và vào</span>
+          </button>
+          <p class="err" id="e2" role="alert"></p>
+          <div class="row">
+            <button type="button" class="link" id="back">← Quay lại</button>
+            <button type="button" class="link" id="resend" disabled>Gửi lại mã</button>
+          </div>
+        </form>
+      </section>
     </main>
 
     <script>
@@ -226,14 +954,19 @@
         return { ok: r.ok, status: r.status, j: await r.json().catch(() => ({})) };
       };
       const busy = (btn, on) => { btn.disabled = on; };
+      const setMsg = (el, text, isOk = false) => {
+        el.classList.toggle("ok", isOk);
+        el.textContent = text;
+      };
 
       function setTab(t) {
         tab = t;
+        $("shell").dataset.mode = t;
         for (const b of document.querySelectorAll(".tab")) b.setAttribute("aria-selected", b.dataset.tab === t);
         $("adminNote").hidden = t !== "admin";
         $("go1").classList.toggle("admin", t === "admin");
         $("go1t").textContent = t === "admin" ? "Tiếp tục · nhận mã email" : "Đăng nhập";
-        $("e1").textContent = "";
+        setMsg($("e1"), "");
       }
       document.querySelectorAll(".tab").forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
       $("tab-user").parentElement.addEventListener("keydown", (e) => {   // mũi tên đổi tab
@@ -245,6 +978,8 @@
         $("p").type = show ? "text" : "password";
         $("eye").setAttribute("aria-pressed", show);
         $("eye").setAttribute("aria-label", show ? "Ẩn mật khẩu" : "Hiện mật khẩu");
+        $("eyeShow").hidden = show;
+        $("eyeHide").hidden = !show;
       };
 
       function countdown(sec) {
@@ -259,23 +994,23 @@
       }
       function showStep(n) {
         $("f1").hidden = n !== 1; $("f2").hidden = n !== 2;
-        if (n === 2) { $("code").value = ""; $("e2").textContent = ""; $("code").focus(); }
+        if (n === 2) { $("code").value = ""; setMsg($("e2"), ""); $("code").focus(); }
         else { clearInterval(timer); $("u").focus(); }
       }
 
       $("f1").onsubmit = async (e) => {
         e.preventDefault();
         const username = $("u").value.trim(), password = $("p").value;
-        if (!username || !password) { $("e1").textContent = "Vui lòng nhập tên đăng nhập và mật khẩu"; return; }
-        $("e1").textContent = ""; busy($("go1"), true);
+        if (!username || !password) { setMsg($("e1"), "Vui lòng nhập tên đăng nhập và mật khẩu"); return; }
+        setMsg($("e1"), ""); busy($("go1"), true);
         try {
           const r = await post("/api/login", { username, password, tab });
-          if (!r.ok) { $("e1").textContent = r.j.error || "Đăng nhập thất bại"; return; }
+          if (!r.ok) { setMsg($("e1"), r.j.error || "Đăng nhập thất bại"); return; }
           if (r.j.step === "otp") {
             pending = r.j.pending; $("mail").textContent = r.j.email || "email admin";
             showStep(2); countdown(30);
           } else location = r.j.role === "admin" ? "/admin" : "/";
-        } catch { $("e1").textContent = "Không kết nối được máy chủ"; }
+        } catch { setMsg($("e1"), "Không kết nối được máy chủ"); }
         finally { busy($("go1"), false); }
       };
 
@@ -283,21 +1018,20 @@
       $("f2").onsubmit = async (e) => {
         e.preventDefault();
         const code = $("code").value;
-        if (code.length !== 6) { $("e2").textContent = "Mã gồm 6 chữ số"; return; }
-        $("e2").textContent = ""; busy($("go2"), true);
+        if (code.length !== 6) { setMsg($("e2"), "Mã gồm 6 chữ số"); return; }
+        setMsg($("e2"), ""); busy($("go2"), true);
         try {
           const r = await post("/api/login/verify", { pending, code });
           if (r.ok) { location = "/admin"; return; }
-          $("e2").textContent = r.j.error || "Mã không đúng";
+          setMsg($("e2"), r.j.error || "Mã không đúng");
           if (r.status === 410) setTimeout(() => showStep(1), 1800);   // hết hạn / sai quá nhiều
-        } catch { $("e2").textContent = "Không kết nối được máy chủ"; }
+        } catch { setMsg($("e2"), "Không kết nối được máy chủ"); }
         finally { busy($("go2"), false); }
       };
       $("resend").onclick = async () => {
-        $("e2").textContent = "";
+        setMsg($("e2"), "");
         const r = await post("/api/login/resend", { pending });
-        $("e2").style.color = r.ok ? "var(--accent-2)" : "";
-        $("e2").textContent = r.ok ? "Đã gửi lại mã mới" : r.j.error || "Không gửi lại được";
+        setMsg($("e2"), r.ok ? "Đã gửi lại mã mới" : r.j.error || "Không gửi lại được", r.ok);
         if (r.ok) countdown(30);
       };
       $("back").onclick = () => showStep(1);

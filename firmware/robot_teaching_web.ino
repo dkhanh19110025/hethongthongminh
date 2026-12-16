@@ -2,7 +2,7 @@
  * robot_teaching_web.ino  -  ESP32-S3 | Robot phan loai trai cay (quyt / tao / chanh / khong phai qua): canh tay 6 bac + bang tai BTS7960 + cam bien LM393
  *
  * Phan cung:
- *   PCA9685 (0x40)  SDA=GPIO8  SCL=GPIO9 -> CA 6 servo (Base, Shoulder, Elbow, Wrist, Tool Rotate, Gripper)
+ *   PCA9685 (0x40)  SDA=GPIO10 SCL=GPIO11 -> CA 6 servo (Base, Shoulder, Elbow, Wrist, Tool Rotate, Gripper)
  *       Moi servo cam vao KENH CH0..CH15 BAT KY; doi kenh ngay tren web (lenh SETMAP), khong can sua/nap lai Arduino.
  *   BTS7960         RPWM=GPIO2  LPWM=GPIO4   (R_EN/L_EN noi 5V)
  *   Encoder bang tai A=GPIO5  B=GPIO6  (JGB37-545, 330 xung/vong truc ra)
@@ -30,8 +30,8 @@
 #include "driver/pcnt.h"          // API PCNT cu (van dung duoc voi core 3.x)
 
 // ============================== CHAN / PHAN CUNG ==============================
-#define SDA_PIN          8
-#define SCL_PIN          9
+#define SDA_PIN          10
+#define SCL_PIN          11
 #define PCA_ADDR         0x40
 
 #define BTS_RPWM_PIN     2
@@ -55,16 +55,25 @@
 Adafruit_PWMServoDriver pwm = Adafruit_PWMServoDriver();
 const char* SERVO_NAMES[SERVO_COUNT] = {"Base", "Shoulder", "Elbow", "Wrist", "Tool Rotate", "Gripper"};
 
+// Loai servo theo tung khop:
+//   [0] Base        : 35kg Digital Servo (500..2500 us)
+//   [1] Shoulder    : MG996R (tim)       (550..2400 us)
+//   [2] Elbow       : MG996R (tim)       (550..2400 us)
+//   [3] Wrist       : MG996R (tim)       (550..2400 us)
+//   [4] Tool Rotate : MG995R (vang)      (550..2400 us)
+//   [5] Gripper     : MG996R (tim)       (550..2400 us)
 uint8_t  pcaChannel[SERVO_COUNT] = {0, 1, 2, 3, 4, 5};      // servo i -> kenh PCA; doi bang SETMAP
-uint16_t servoMinUs[SERVO_COUNT] = {470, 1000, 470, 470, 470, 470};
-uint16_t servoMaxUs[SERVO_COUNT] = {2400, 2000, 2400, 2400, 2400, 2400};
+uint16_t servoMinUs[SERVO_COUNT] = {500, 550, 550, 550, 550, 550};
+uint16_t servoMaxUs[SERVO_COUNT] = {2500, 2400, 2400, 2400, 2400, 2400};
+uint8_t  servoMinDeg[SERVO_COUNT] = {0, 0, 0, 0, 0, 0};     // gioi han goc an toan (thu hep Gripper neu bi kich co khi)
+uint8_t  servoMaxDeg[SERVO_COUNT] = {180, 180, 180, 180, 180, 180};
 
 float    actualAngles[SERVO_COUNT] = {77, 77, 100, 78, 90, 90};
 uint16_t homeAngles[SERVO_COUNT]   = {77, 77, 100, 78, 90, 90};
 uint16_t homeDelayMs = 0;                       // luu lai de GETHOME, chi chay dong thoi
 
-// Toc do toi da (do/giay): vai, khuyu mang tai nen cham
-const float JOINT_MAX_DPS[SERVO_COUNT] = {80.0f, 45.0f, 45.0f, 70.0f, 100.0f, 55.0f};
+// Toc do toi da (do/giay): Base 35kg giam de tranh giat quan tinh; Shoulder/Elbow mang tai nang; MG995R tranh vuot lo
+const float JOINT_MAX_DPS[SERVO_COUNT] = {60.0f, 40.0f, 45.0f, 65.0f, 75.0f, 55.0f};
 const uint16_t MIN_MOVE_MS = 320;
 const uint16_t MAX_MOVE_MS = 1800;
 uint8_t  smoothSteps = 18;                      // so mau toi thieu cho moi chuyen dong
@@ -157,7 +166,7 @@ static inline bool scriptBusy() { return rphase != R_IDLE && runReport; }
 static uint16_t usToTicks(uint32_t us) { return (uint16_t)roundf(us * 4096.0f / (1000000.0f / SERVO_FREQ)); }
 
 static uint32_t angleToUs(int angle, uint8_t id) {
-  angle = constrain(angle, 0, 180);
+  angle = constrain(angle, servoMinDeg[id], servoMaxDeg[id]);
   return map(angle, 0, 180, servoMinUs[id], servoMaxUs[id]);
 }
 
@@ -187,7 +196,7 @@ static uint16_t computeSteps(const float diff[SERVO_COUNT]) {
 static void motionStart(const uint16_t tgt[SERVO_COUNT]) {
   bool any = false;
   for (uint8_t i = 0; i < SERVO_COUNT; i++) {
-    uint16_t t = min<uint16_t>(180, tgt[i]);
+    uint16_t t = constrain(tgt[i], (uint16_t)servoMinDeg[i], (uint16_t)servoMaxDeg[i]);
     mo.target[i] = t;
     mo.start[i] = actualAngles[i];
     mo.diff[i] = (float)t - mo.start[i];
@@ -711,8 +720,11 @@ void setup() {
   logMsg("BTS7960 PWM OK (RPWM=" + String(BTS_RPWM_PIN) + ", LPWM=" + String(BTS_LPWM_PIN) + ")");
   logMsg("Encoder OK (A=" + String(ENC_A_PIN) + ", B=" + String(ENC_B_PIN) + ", PPR=" + String(ENC_PPR) + ")");
 
-  for (uint8_t i = 0; i < SERVO_COUNT; i++) actualAngles[i] = homeAngles[i];
-  writeAllServosAtActual();
+  for (uint8_t i = 0; i < SERVO_COUNT; i++) {
+    actualAngles[i] = homeAngles[i];
+    writeServo(i, actualAngles[i]);
+    delay(80);                                     // cap xung lan luot tung servo de giam dong khoi dong gay sut ap
+  }
   logMsg("Servo da dat o HOME");
 
   pinMode(SENSOR_PIN, INPUT);

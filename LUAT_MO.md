@@ -1,6 +1,6 @@
 # Luật mờ trong dự án (giải thích chi tiết)
 
-Toàn bộ nằm trong `taiche.py`, mục **LOGIC MỜ (FUZZY, MAMDANI)**. Tìm hàm `fuzzy_pick_score()`.
+Toàn bộ nằm trong `traicay.py`, mục **LOGIC MỜ (FUZZY, MAMDANI)**. Tìm hàm `fuzzy_pick_score()`.
 
 ## 1. Bài toán
 

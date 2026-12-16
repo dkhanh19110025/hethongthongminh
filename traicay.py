@@ -38,7 +38,7 @@ CONFIG_FILE = os.path.join(DATA_DIR, "config.json")
 # ============================================================================
 # CAU HINH
 # ============================================================================
-MODEL_PATH = os.path.join(BASE_DIR, "traicay.pt")   # model YOLOv8
+MODEL_PATH = os.path.join(BASE_DIR, "phanloai.pt")   # model YOLOv8
 SERVER_HOST = "0.0.0.0"
 SERVER_PORT = 5000
 DEFAULT_BAUD = 115200
@@ -53,7 +53,6 @@ MAX_RUN_PAYLOAD = 740          # firmware ESP32 moi doc duoc lenh toi 767 ky tu 
 #   id             nhan hien thi     mau BGR (ve tren video)  mau web
 # ----------------------------------------------------------------------------
 CATEGORIES = [
-    ("quyt",           "Quýt",             (0, 140, 255),   "#fb923c"),
     ("tao",            "Táo",              (68, 68, 239),   "#f87171"),
     ("chanh",          "Chanh",            (0, 220, 230),   "#facc15"),
     ("khong_phai_qua", "Không phải quả",   (184, 163, 148), "#94a3b8"),   # vat la -> gap bo (kich ban place_khong_phai_qua)
@@ -64,9 +63,8 @@ CATEGORY_BGR = {c[0]: c[2] for c in CATEGORIES}
 DEFAULT_CATEGORY = "khong_phai_qua"
 
 # Ten lop cua model -> nhom (tu doan theo ten, sau do chinh duoc tren web).
-_KW_KHONG = ["khong_phai", "non_fruit", "not_fruit", "vat_la", "foreign", "object", "non_food", "other", "khac"]
-_KW_FRUIT = [("quyt", ["quyt", "mandarin", "tangerine", "orange", "cam"]),
-             ("tao", ["tao", "apple"]),
+_KW_KHONG = ["khong_phai", "hang_loi", "loi", "hong", "non_fruit", "not_fruit", "vat_la", "foreign", "object", "non_food", "other", "khac"]
+_KW_FRUIT = [("tao", ["tao", "apple"]),
              ("chanh", ["chanh", "lemon", "lime"])]
 
 
@@ -224,7 +222,7 @@ def merged_payload(pick, place):
 # thuộc CAO mức 0,25, thuộc THẤP mức 0. Hệ thống không phải chọn đúng một nhãn.
 
 # --- Tập mờ của CONFIDENCE (độ tin cậy YOLO) ---
-# Model taiche.pt mới (3 lớp chai/loi/pin, mAP50 ~0,89) cho confidence cao hơn nên dùng lại các mốc gốc.
+# Model phanloai.pt mới (mAP50 ~0,89) cho confidence cao hơn nên dùng lại các mốc gốc.
 # THẤP (hình thang): bằng 1 từ 0 đến 0,25, giảm dần về 0 tại 0,45
 CONF_LOW_A, CONF_LOW_B, CONF_LOW_C, CONF_LOW_D = 0.0, 0.0, 0.25, 0.45
 # VỪA  (tam giác)  : bắt đầu từ 0,30, đỉnh (=1) tại 0,50, về 0 tại 0,70
@@ -750,7 +748,7 @@ def run_detection(timeout_s: float = 3.5, want: int = 5) -> Dict[str, Any]:
     Nhom rac = nhom duoc nhieu phieu nhat tu ca 2 camera, phai dat ti le >= min_agree.
     """
     if model is None:
-        return {"ok": False, "reason": "Chưa có model (taiche.pt)"}
+        return {"ok": False, "reason": "Chưa có model (phanloai.pt)"}
     active = [s for s in CAM_SLOTS if cams[s].target >= 0]
     samples: Dict[int, List[Dict[str, Any]]] = {s: [] for s in active}
     seen = {s: 0 for s in active}
@@ -1315,7 +1313,7 @@ def admin_page():
 
 @app.route("/")
 def index():
-    return render_template("taiche.html")
+    return render_template("phanloai.html")
 
 
 def _mjpeg(slot: int):

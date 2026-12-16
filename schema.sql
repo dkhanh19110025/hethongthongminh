@@ -1,4 +1,4 @@
--- Chạy trong pgAdmin 4: chuột phải database "taiche" -> Query Tool -> dán file này -> F5.
+-- Chạy trong pgAdmin 4: chuột phải database "phanloai" -> Query Tool -> dán file này -> F5.
 -- (App cũng tự chạy file này khi khởi động; an toàn chạy nhiều lần.)
 CREATE TABLE IF NOT EXISTS users (
     id       BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

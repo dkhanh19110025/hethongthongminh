@@ -662,7 +662,7 @@
       <h1>
         <span id="navr" style="font-size: 14px; float: right"></span>
         🍎 Robot phân loại trái cây
-        <small>Quýt · Táo · Chanh · Không phải quả — ESP32-S3 · 6 DOF · 2 camera</small>
+        <small>Táo · Chanh · Không phải quả — ESP32-S3 · 6 DOF · 2 camera</small>
       </h1>
       <div class="conn">
         <label>Cổng COM</label>
@@ -1043,7 +1043,7 @@
 
     <script>
       const $ = (id) => document.getElementById(id);
-      const CAT_ICON = { quyt: "🍊", tao: "🍎", chanh: "🍋", khong_phai_qua: "🚮" };
+      const CAT_ICON = { tao: "🍎", chanh: "🍋", khong_phai_qua: "🚮" };
       let S = null; // state từ server
       let phase = 1,
         target = null;
@@ -1192,7 +1192,7 @@
                 .join("")}</select></div>`,
               )
               .join("")
-          : "Chưa có model (taiche.pt).";
+          : "Chưa có model (phanloai.pt).";
         const box = $("classMap");
         const sig = JSON.stringify(mc);
         if (box._sig !== sig && !box.contains(document.activeElement)) {
@@ -1389,7 +1389,7 @@
         $("phaseHint").innerHTML =
           phase === 1
             ? "Di chuyển cánh tay bằng thanh trượt tới vị trí <b>mở gắp → hạ xuống → kẹp → nâng lên → đưa tới điểm trung chuyển</b>, mỗi vị trí bấm “Lưu vị trí hiện tại”. Kịch bản này dùng cho vùng đã chọn (theo Camera 1)."
-            : "Di chuyển cánh tay tới <b>thùng của nhóm trái cây</b> đã chọn (🍊 Quýt / 🍎 Táo / 🍋 Chanh / 🚮 Không phải quả) rồi mở gắp để thả. Mỗi vị trí bấm “Lưu vị trí hiện tại”. Bước cuối nên quay về an toàn.";
+            : "Di chuyển cánh tay tới <b>thùng của nhóm trái cây</b> đã chọn (🍎 Táo / 🍋 Chanh / 🚮 Không phải quả) rồi mở gắp để thả. Mỗi vị trí bấm “Lưu vị trí hiện tại”. Bước cuối nên quay về an toàn.";
         const key = curKey();
         const steps = key ? scn[key] || [] : [];
         const label = items.find((x) => x.id === target);
@@ -1619,7 +1619,7 @@
           $("dot" + s).className = "dot" + (on ? " on" : "");
         }
         $("chModel").textContent =
-          "Model: " + (j.model_ready ? "sẵn sàng" : "chưa có taiche.pt");
+          "Model: " + (j.model_ready ? "sẵn sàng" : "chưa có phanloai.pt");
         $("chModel").className = "chip " + (j.model_ready ? "on" : "warn");
         $("btnConn").textContent = j.connected ? "Ngắt" : "Kết nối";
         const pb = $("btnPause");

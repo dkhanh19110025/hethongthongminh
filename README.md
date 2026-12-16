@@ -1,21 +1,22 @@
-﻿# Robot phân loại trái cây (quýt, táo, chanh, không phải quả) – ESP32-S3 + 2 camera + YOLOv8 + Logic mờ
+﻿# Robot phân loại trái cây (táo, chanh, không phải quả) – ESP32-S3 + 2 camera + YOLOv8 + Logic mờ
 
-Chạy: `pip install -r requirements.txt` → `python taiche.py` → mở http://localhost:5000
+Chạy: `pip install -r requirements.txt` → `python traicay.py` → mở http://localhost:5000
 
-**Database (PostgreSQL, quản lý bằng pgAdmin 4):** trong pgAdmin tạo database `taiche`, rồi sửa mật khẩu trong file `.env` (dòng `DATABASE_URL=...`, app tự đọc khi chạy). App tự tạo bảng từ `schema.sql` (hoặc dán file đó vào Query Tool của pgAdmin).
+**Database (PostgreSQL, quản lý bằng pgAdmin 4):** trong pgAdmin tạo database `phanloai`, rồi sửa mật khẩu trong file `.env` (dòng `DATABASE_URL=...`, app tự đọc khi chạy). App tự tạo bảng từ `schema.sql` (hoặc dán file đó vào Query Tool của pgAdmin).
 
 **Đăng nhập:** 2 tài khoản cố định (tạo lại mỗi lần khởi động, khai báo ở `FIXED_USERS` trong `db.py`): `nhom6` (Người dùng, vào `/`: trang điều khiển với 2 camera và kịch bản gắp/thả) và `duykhanh` (Admin, vào `/admin` sau khi nhập mã 6 số gửi về email `ADMIN_EMAIL` trong `.env`). Trang `/admin` có: dashboard, quản lý danh mục, thiết bị, lịch sử, báo cáo (CSV / in PDF); admin vẫn mở được `/` để điều khiển.
 
-## 4 nhóm
+## 3 nhóm
 
 | Nhóm | Mã trong code | Thùng / kịch bản thả |
 | --- | --- | --- |
-| 🍊 Quýt | `quyt` | `place_quyt` |
 | 🍎 Táo | `tao` | `place_tao` |
 | 🍋 Chanh | `chanh` | `place_chanh` |
 | 🚮 Không phải quả | `khong_phai_qua` | `place_khong_phai_qua` (gắp bỏ vật lạ) |
 
-Model YOLO nên có đúng 4 lớp `quyt`, `tao`, `chanh`, `khong_phai_qua` (huấn luyện bằng `train_taiche_colab.ipynb`). Lớp tự xếp nhóm theo tên (`guess_category()`), chỉnh được trên web. Model chỉ nhận ra vật đã học nên phải gán nhãn `khong_phai_qua` cho nhiều loại vật lạ.
+Mô hình quy trình 2 pha: **pha 1** = kịch bản `zone1`–`zone5_pick` (gắp – nâng – đưa), **pha 2** = `place_*` (thả vào thùng). Kịch bản lấy từ dự án `ktra` (zone6, zone7 chưa dạy).
+
+Model YOLO nên có 3 lớp `tao`, `chanh`, `khong_phai_qua` (huấn luyện bằng `train_phanloai_colab.ipynb`). Lớp tự xếp nhóm theo tên (`guess_category()`), chỉnh được trên web.
 
 ## 2 camera
 
@@ -28,7 +29,7 @@ Mẹo: cắm 2 camera vào **2 cổng USB khác nhau** (tốt nhất khác cụm
 
 ## Luật mờ nằm ở đâu?
 
-Toàn bộ nằm trong **`taiche.py`**, mục **`LOGIC MO (FUZZY, MAMDANI)`** (tìm chữ `LUAT MO CUA DU AN`):
+Toàn bộ nằm trong **`traicay.py`**, mục **`LOGIC MO (FUZZY, MAMDANI)`** (tìm chữ `LUAT MO CUA DU AN`):
 
 | Thành phần                                            | Tên trong code                            |
 | ----------------------------------------------------- | ----------------------------------------- |
@@ -87,14 +88,14 @@ Hai ngưỡng 70 và 40 chỉnh được trên web. Các tham số hình dạng 
 ## Cấu trúc
 
 ```
-taiche.py          server (UART + 2 camera + YOLO + 3 nhóm rác + logic mờ + quy trình 2 pha)
-templates/taiche.html   giao diện web
-train_taiche_colab.ipynb  huấn luyện YOLOv8 trên Google Colab → taiche.pt
+traicay.py          server (UART + 2 camera + YOLO + 3 nhóm trái cây + logic mờ + quy trình 2 pha)
+templates/phanloai.html   giao diện web
+train_phanloai_colab.ipynb  huấn luyện YOLOv8 trên Google Colab → phanloai.pt
 firmware/          firmware ESP32-S3 (giữ nguyên sơ đồ chân)
 data/              kịch bản, cấu hình, home, fuzzy_log.csv
 ```
 
-Sơ đồ chân ESP32-S3: PCA9685 SDA=8, SCL=9 · BTS7960 RPWM=2, LPWM=4 · Encoder A=5, B=6 · Cảm biến LM393=19 · UART 115200 qua USB.
+Sơ đồ chân ESP32-S3: PCA9685 SDA=10, SCL=11 · BTS7960 RPWM=2, LPWM=4 · Encoder A=5, B=6 · Cảm biến LM393=19 · UART 115200 qua USB.
 
 ## Đổi kênh servo trên web (không cần sửa Arduino)
 
