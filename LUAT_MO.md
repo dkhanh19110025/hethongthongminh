@@ -18,7 +18,9 @@ Logic mờ cho quyết định **chuyển dần** theo từng mức, giống cá
 | `conf` | Độ tin cậy trung bình của YOLO qua 5 khung hình                                 | 0 đến 1 |
 | `e`    | Độ lệch tâm: vật cách **tâm vùng gắp** bao xa (0 = đúng tâm, 1 = sát biên vùng) | 0 đến 1 |
 
-`e` được tính trong hàm `zone_of()`.
+`zone_of()` tính khoảng cách Euclid từ tâm khung YOLO đến tâm vùng trên Cam 1. Chia khoảng cách này cho nửa cạnh ngắn của vùng và giới hạn ở 1 để có `e`. Khi xét gắp, hệ thống lấy trung vị của `e` từ các khung hình đạt điều kiện trong cùng một vòng.
+
+Sau khi cảm biến dừng băng tải, Cam 1 tự theo dõi tối đa 45 giây. Tâm vật phải nằm trong cùng một vòng ở ít nhất 3/5 khung hình. Bán kính mặc định bằng nửa cạnh ngắn của vùng và chỉnh được trên web. Điều kiện tâm áp dụng cả khi tắt logic mờ.
 
 ## 3. Tập mờ và hàm thuộc
 

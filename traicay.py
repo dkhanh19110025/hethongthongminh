@@ -1,6 +1,7 @@
 """Chay:  python traicay.py     roi mo  http://localhost:5000
 """
 import json
+import math
 import os
 import queue
 import re
@@ -92,20 +93,21 @@ def guess_category(model_class: str) -> str:
 ZONE_FIRST, ZONE_LAST = 1, 7
 ZONE_ROWS = ZONE_LAST - ZONE_FIRST + 1
 ZONE_IDS = [f"zone{i}" for i in range(ZONE_FIRST, ZONE_LAST + 1)]
+MIN_CENTER_HITS = 3
+TRACK_TIMEOUT_S = 45.0  # cùng thời gian chờ DETECT của ESP32
 
 CAM_SLOTS = (1, 2)   # Camera 1: chinh (vung gap + phan loai). Camera 2: phu (ho tro phan loai).
 
 DEFAULT_CONFIG = {
     "roi": [0.09, 0.177, 0.86, 0.756],   # ROI camera 1: x, y, w, h (ti le 0..1) - chia thanh vung 1..7
     "roi2": [0.0, 0.0, 1.0, 1.0],      # ROI camera 2
+    "center_radius_pct": 100,          # % bán kính vòng tròn lớn nhất nằm trong từng vùng Cam 1
     "min_conf": 0.25,                  # cong an toan: conf thap hon muc nay thi khong xet mo
     "r_pick": 70.0,                    # R >= r_pick   -> PICK
     "r_verify": 40.0,                  # R >= r_verify -> VERIFY (nho hon -> REJECT)
     "min_agree": 0.5,                  # ti le phieu toi thieu de 2 camera "thong nhat" mot nhom
     "live_detect": True,               # ve khung nhan dien tren video xem truoc
     "settle_s": 0.6,                   # cho vat dung yen sau khi bang tai dung roi moi nhan dien (giay)
-    "detect_attempts": 3,              # so lan thu nhan dien lai khi Camera 1 chua thay vat trong ROI
-    "auto_skip_s": 0,                  # 0 = tat. >0: khong gap duoc thi tu cho vat di sau N giay (khong can bam Bo qua)
     "use_fuzzy": False,                # False = dieu khien THANG theo ket qua model (logic mo chi de hien thi/bao cao)
     "merge_phases": True,              # gop kich ban GAP + THA thanh 1 lenh RUN lien mach (neu vua bo dem ESP32)
     "camera": 0,                       # chi so camera 1
@@ -139,7 +141,7 @@ def _save_json(path: str, data) -> None:
 
 
 config.update(_load_json(CONFIG_FILE, {}))
-for _k in ("gripper", "pulse_us"):          # khoa cu (kep GPIO / xung) khong con dung
+for _k in ("gripper", "pulse_us", "auto_skip_s", "detect_attempts"):
     config.pop(_k, None)
 if not isinstance(config.get("class_map"), dict):
     config["class_map"] = {}
@@ -182,6 +184,22 @@ def validate_steps(steps: Any):
 
 def steps_to_payload(steps) -> str:
     return "|".join(",".join(str(a) for a in s) for s in steps)
+
+
+def pick_and_place(zone, cat):
+    """Chốt cả hai pha trước khi cho tay máy chuyển động."""
+    with _scn_lock:
+        pick = scenarios.get(pick_key(zone), [])
+        place = scenarios.get(place_key(cat), [])
+    for steps, name in ((pick, f"gắp vùng {zone[4:]}"), (place, f"thả {CATEGORY_LABEL[cat]}")):
+        if not steps:
+            return None, None, f"Chưa có kịch bản {name}."
+        valid, _, checked = validate_steps(steps)
+        if not valid or checked != steps:
+            return None, None, f"Kịch bản {name} chưa hợp lệ."
+    if all(step[-1] == pick[0][-1] for step in pick + place):
+        return None, None, "Gắp và thả chưa có động tác đóng/mở kẹp (servo 6)."
+    return pick, place, ""
 
 
 def merged_payload(pick, place):
@@ -346,23 +364,37 @@ def log_fuzzy(cat: str, cls: str, zone: str, f: Dict[str, Any]) -> Optional[int]
 # ============================================================================
 model = None
 model_names: Dict[int, str] = {}
+model_error = ""
+model_load_lock = threading.Lock()
 
 
 def load_model():
-    global model, model_names
-    if not os.path.exists(MODEL_PATH):
-        print(f"[Model] Chưa có {MODEL_PATH} - nhận diện tắt (vẫn dạy kịch bản được).")
-        return
-    try:
-        from ultralytics import YOLO
-        model = YOLO(MODEL_PATH)
-        model_names = dict(model.names)
+    """Chỉ công bố model sau khi đã chạy được một ảnh thử."""
+    global model, model_names, model_error
+    with model_load_lock:
+        if model is not None:
+            return
+        if not os.path.isfile(MODEL_PATH):
+            model_error = "Thiếu file phanloai.pt trong thư mục chứa traicay.py."
+            print(f"[Model] {model_error} ({MODEL_PATH})")
+            return
+        try:
+            from ultralytics import YOLO
+            candidate = YOLO(MODEL_PATH)
+            names = dict(candidate.names)
+            probe = candidate.predict(np.zeros((480, 640, 3), np.uint8), verbose=False)[0]
+            if probe.boxes is None:
+                raise ValueError("Cần model YOLO phát hiện vật thể (detect) để xác định vùng gắp.")
+        except Exception as e:
+            model_error = f"Không nạp được phanloai.pt ({type(e).__name__}): {e}"
+            print(f"[Model] {model_error}")
+            return
+        model_names = names
+        model_error = ""
+        model = candidate
         print(f"[Model] Đã nạp {MODEL_PATH}: {model_names}")
         for n in model_names.values():
             print(f"        lớp '{n}' -> nhóm '{CATEGORY_LABEL[category_of(n)]}'")
-    except Exception as e:
-        print(f"[Model] Lỗi nạp model: {e}")
-        model = None
 
 
 def category_of(model_class: str) -> str:
@@ -528,8 +560,15 @@ def send_pca_map() -> bool:
 
 
 def send_servo_setup() -> None:
-    """Bang kenh PCA: firmware ve mac dinh moi khi khoi dong lai -> gui lai bang da luu."""
+    """Khoi phuc HOME va kenh PCA truoc lenh dieu khien dau tien."""
+    home = _load_json(os.path.join(DATA_DIR, "home.json"), {})
+    angles = home.get("angles") if isinstance(home, dict) else None
+    if (isinstance(angles, list) and len(angles) == SERVO_COUNT
+            and all(type(a) is int and 0 <= a <= 180 for a in angles)):
+        send_to_esp32("SETHOME:" + ",".join(map(str, angles)) + "|0")
     send_pca_map()
+    send_to_esp32("PING")
+    send_to_esp32("STATUS")
 
 
 def request_positions(timeout: float = 2.0) -> Optional[List[int]]:
@@ -559,87 +598,152 @@ def request_positions(timeout: float = 2.0) -> Optional[List[int]]:
 # ============================================================================
 # CAMERA (2 camera chay song song, moi camera 1 luong rieng)
 # ============================================================================
-BACKENDS = [(cv2.CAP_DSHOW, "DSHOW"), (cv2.CAP_MSMF, "MSMF"), (cv2.CAP_ANY, "ANY")]
+# So tren web la ma co dinh trong usb_cameras. Khong mo webcam laptop khi Windows doi thu tu.
+if os.name == "nt":
+    from cv2_enumerate_cameras import enumerate_cameras
+
+camera_open_lock = threading.Lock()
+camera_config_lock = threading.Lock()
+FRAME_TTL = 1.0
+
+
+def usb_devices(backend: int):
+    allowed = config.get("usb_cameras", {})
+    devices = enumerate_cameras(backend)
+    result = {}
+    for idx, usb_id in allowed.items():
+        matches = [d for d in devices if d.vid is not None and d.pid is not None
+                   and f"{d.vid:04x}:{d.pid:04x}" == usb_id.lower()]
+        if len(matches) == 1:
+            result[int(idx)] = matches[0]
+    return result
+
+
+def camera_sources(idx: int):
+    if os.name != "nt":
+        yield idx, cv2.CAP_ANY, "AUTO"
+        return
+    for backend, name in ((cv2.CAP_DSHOW, "DSHOW"), (cv2.CAP_MSMF, "MSMF")):
+        device = usb_devices(backend).get(idx)
+        if device is not None:
+            yield device.index, backend, name
 
 
 class CameraWorker:
-    """Doc lien tuc 1 camera. target = -1 nghia la tat."""
-
     def __init__(self, slot: int, index: int):
         self.slot = slot
         self.target = int(index)
-        self.open_index: Optional[int] = None
         self.lock = threading.Lock()
+        self.reopen = threading.Event()
         self.frame = None
         self.ts = 0.0
+        self.times = deque(maxlen=30)
+        self.error = ""
+
+    def _clear(self):
+        self.frame = None
+        self.ts = 0.0
+        self.times.clear()
+        self.error = ""
 
     def set_target(self, index: int):
         with self.lock:
-            self.target = int(index)
+            if self.target == index and (index < 0 or self._healthy()):
+                return
+            self.target = index
+            self._clear()
+            self.reopen.set()
+
+    def _fps(self):
+        if len(self.times) < 2:
+            return 0.0
+        return (len(self.times) - 1) / max(self.times[-1] - self.times[0], 0.001)
+
+    def _healthy(self):
+        return (self.frame is not None and time.time() - self.ts <= FRAME_TTL
+                and (len(self.times) < 3 or self._fps() >= 5))
+
+    def status(self):
+        with self.lock:
+            fresh = self.frame is not None and time.time() - self.ts <= FRAME_TTL
+            return {"target": self.target, "open": self.target if fresh else None,
+                    "fps": round(self._fps(), 1) if fresh else 0,
+                    "error": self.error or ("Mất tín hiệu" if self.frame is not None and not fresh else "")}
 
     def get(self):
         with self.lock:
-            return (self.frame.copy() if self.frame is not None else None), self.ts
+            if self.frame is None or time.time() - self.ts > FRAME_TTL:
+                return None, 0.0
+            return self.frame.copy(), self.ts
 
     def _open(self, idx: int):
-        for backend, label in BACKENDS:
+        for source, backend, label in camera_sources(idx):
+            if self.reopen.is_set():
+                break
+            cap = None
             try:
-                c = cv2.VideoCapture(idx, backend)
-                if not c.isOpened():
-                    c.release()
-                    continue
-                # MJPG giam bang thong USB -> 2 camera chay cung luc on dinh hon
-                c.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
-                c.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-                c.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-                c.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-                if any(c.read()[0] for _ in range(5)):
-                    print(f"[Camera {self.slot}] Mở camera {idx} ({label})")
-                    return c
-                c.release()
-            except Exception:
-                pass
+                cap = cv2.VideoCapture(source, backend)
+                if cap.isOpened():
+                    # Giu nguyen che do 640x480 neu driver da chon dung. Moi lan
+                    # set do phan giai/FOURCC co the lam DirectShow khoi dong lai.
+                    if (cap.get(cv2.CAP_PROP_FRAME_WIDTH), cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) != (640, 480):
+                        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+                        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+                    for _ in range(5):
+                        ok, frame = cap.read()
+                        if ok and frame is not None:
+                            print(f"[Camera {self.slot}] Mở camera {idx} ({label} {source})")
+                            return cap
+                        time.sleep(0.03)
+            except cv2.error as exc:
+                print(f"[Camera {self.slot}] {label}: {exc}")
+            if cap is not None:
+                cap.release()
         return None
 
     def run(self):
-        cap, opened, fails = None, None, 0
         while True:
             with self.lock:
-                tgt = self.target
-            if tgt != opened:
+                idx = self.target
+                self.reopen.clear()
+            if idx < 0:
+                self.reopen.wait()
+                continue
+            cap = None
+            try:
+                # Khong mo hai camera cung luc khi Windows con dang cap tai nguyen USB.
+                with camera_open_lock:
+                    if self.reopen.is_set():
+                        continue
+                    cap = self._open(idx)
+                if cap is None:
+                    raise RuntimeError(f"Không mở được camera {idx}")
+                last_ok = time.monotonic()
+                while not self.reopen.is_set():
+                    ok, frame = cap.read()
+                    now = time.monotonic()
+                    if not ok or frame is None:
+                        if now - last_ok > FRAME_TTL:
+                            raise RuntimeError(f"Mất tín hiệu camera {idx}")
+                        self.reopen.wait(0.03)
+                        continue
+                    last_ok = now
+                    with self.lock:
+                        if self.reopen.is_set():
+                            break
+                        self.error = ""
+                        self.frame, self.ts = frame, time.time()
+                        self.times.append(now)
+            except Exception as exc:
+                print(f"[Camera {self.slot}] {exc}")
+                with self.lock:
+                    if not self.reopen.is_set():
+                        self._clear()
+                        self.error = f"Camera {idx} lỗi, đang thử lại"
+            finally:
                 if cap is not None:
                     cap.release()
-                cap, opened, fails = None, None, 0
-                with self.lock:
-                    self.frame = None
-                self.open_index = None
-                if tgt < 0:                 # camera tat
-                    opened = tgt
-                    time.sleep(0.3)
-                    continue
-                cap = self._open(tgt)
-                if cap is None:
-                    print(f"[Camera {self.slot}] Không mở được camera {tgt}")
-                    time.sleep(2.0)
-                    continue
-                opened = tgt
-                self.open_index = tgt
-            if cap is None:
-                time.sleep(0.3)
-                continue
-            ok, frame = cap.read()
-            if ok and frame is not None:
-                fails = 0
-                with self.lock:
-                    self.frame = frame
-                    self.ts = time.time()
-            else:
-                fails += 1
-                time.sleep(0.03)
-                if fails > 60:
-                    print(f"[Camera {self.slot}] Mất tín hiệu, mở lại...")
-                    cap.release()
-                    cap, opened, fails = None, None, 0
+            self.reopen.wait(3.0)
 
 
 cams: Dict[int, CameraWorker] = {
@@ -649,40 +753,15 @@ cams: Dict[int, CameraWorker] = {
 
 
 def list_cameras(max_index: int = 6) -> List[Dict[str, Any]]:
-    out = []
-    # Camera dang mo HOAC dang duoc chon (luong camera co the dang mo no) -> khong mo lai,
-    # tranh 2 noi cung mo 1 camera lam camera bi treo.
-    in_use = {w.target: s for s, w in cams.items() if w.target >= 0}
-    for idx in range(max_index):
-        if idx in in_use:
-            f, _ = cams[in_use[idx]].get()
-            h, w = (f.shape[:2] if f is not None else (0, 0))
-            state = "đang dùng" if cams[in_use[idx]].open_index == idx else "đang mở"
-            out.append({"index": idx, "label": f"Camera {idx}" + (f" ({w}x{h})" if w else "")
-                        + f" - {state} ở Cam {in_use[idx]}"})
-            continue
-        for backend, _ in BACKENDS:
-            try:
-                cap = cv2.VideoCapture(idx, backend)
-                ok = False
-                w = h = 0
-                if cap.isOpened():
-                    for _ in range(3):
-                        r, _f = cap.read()
-                        if r:
-                            ok = True
-                            break
-                        time.sleep(0.05)
-                    w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
-                    h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
-                cap.release()
-                if ok:
-                    out.append({"index": idx, "label": f"Camera {idx}" + (f" ({w}x{h})" if w else "")})
-                    break
-            except Exception:
-                continue
-    return out
-
+    # Chi liet ke thiet bi, khong mo thu camera dang phat hay camera cua ung dung khac.
+    if os.name == "nt":
+        names = {idx: d.name for idx, d in usb_devices(cv2.CAP_DSHOW).items()}
+    else:
+        names = {idx: f"Camera {idx}" for idx in range(max_index) if os.path.exists(f"/dev/video{idx}")}
+    for worker in cams.values():
+        if worker.target >= 0:
+            names.setdefault(worker.target, "Chưa thấy thiết bị")
+    return [{"index": idx, "label": f"{idx} — {name}"} for idx, name in names.items()]
 
 # ============================================================================
 # NHAN DIEN
@@ -690,7 +769,6 @@ def list_cameras(max_index: int = 6) -> List[Dict[str, Any]]:
 inference_lock = threading.Lock()
 last_det_lock = threading.Lock()
 last_det: Dict[int, Dict[str, Any]] = {s: {"boxes": [], "ts": 0.0} for s in CAM_SLOTS}
-FOOT_FRAC = 0.20                 # diem tinh vung gap = canh duoi o - 20% chieu cao o (chan vat tren bang tai)
 MIN_BOX_AREA, MAX_BOX_AREA = 0.002, 0.70     # ti le dien tich so voi khung hinh
 
 
@@ -730,14 +808,34 @@ def run_yolo(frame, slot: int) -> List[Dict[str, Any]]:
     return boxes
 
 
-def zone_of(cy: float, frame_shape) -> Dict[str, Any]:
-    _, ry, _, rh = roi_px(frame_shape, 1)
-    row = int(min(ZONE_ROWS - 1, max(0, (cy - ry) / float(rh) * ZONE_ROWS)))
-    # e (dau vao cua logic mo): khoang cach tu tam vat den TAM dai vung gap, chuan hoa 0..1
-    zone_cy = ry + (row + 0.5) * rh / ZONE_ROWS
-    half = rh / (2.0 * ZONE_ROWS)
-    e = min(1.0, abs(cy - zone_cy) / max(1.0, half))
-    return {"id": ZONE_IDS[row], "index": ZONE_FIRST + row, "e": round(e, 3)}
+def zone_centers(frame_shape):
+    """Cùng một bộ tọa độ cho hình vẽ, bảng trực tiếp và quyết định gắp."""
+    x, y, w, h = roi_px(frame_shape, 1)
+    step = h / ZONE_ROWS
+    half = min(w, step) / 2
+    radius = half * config["center_radius_pct"] / 100
+    return [(x + w / 2, y + (i + 0.5) * step, radius, half) for i in range(ZONE_ROWS)]
+
+
+def box_center(box):
+    return (box["x1"] + box["x2"]) / 2, (box["y1"] + box["y2"]) / 2
+
+
+def zone_of(box, centers) -> Dict[str, Any]:
+    cx, cy = box_center(box)
+    row = min(range(ZONE_ROWS), key=lambda i: abs(cy - centers[i][1]))
+    x, y, radius, half = centers[row]
+    distance = math.hypot(cx - x, cy - y)
+    return {"id": ZONE_IDS[row], "index": ZONE_FIRST + row,
+            "distance_px": round(distance, 1), "radius_px": round(radius, 1),
+            "inside": distance <= radius and abs(cy - y) < half,
+            "e": round(min(1.0, distance / half), 3)}
+
+
+def primary_sample(boxes, centers):
+    # Mỗi ảnh chỉ góp một phiếu. Ưu tiên vật trong vòng, sau đó mới so độ tin cậy.
+    candidates = ({**b, "position": zone_of(b, centers)} for b in boxes)
+    return max(candidates, key=lambda b: (b["position"]["inside"], b["conf"]))
 
 
 def run_detection(timeout_s: float = 3.5, want: int = 5) -> Dict[str, Any]:
@@ -748,12 +846,12 @@ def run_detection(timeout_s: float = 3.5, want: int = 5) -> Dict[str, Any]:
     Nhom rac = nhom duoc nhieu phieu nhat tu ca 2 camera, phai dat ti le >= min_agree.
     """
     if model is None:
-        return {"ok": False, "reason": "Chưa có model (phanloai.pt)"}
+        return {"ok": False, "reason": model_error or "Chưa nạp phanloai.pt."}
     active = [s for s in CAM_SLOTS if cams[s].target >= 0]
     samples: Dict[int, List[Dict[str, Any]]] = {s: [] for s in active}
     seen = {s: 0 for s in active}
     last_ts = {s: 0.0 for s in active}
-    shape1 = None
+    centers = None
     end = time.time() + timeout_s
     while time.time() < end and any(seen[s] < want for s in active):
         progressed = False
@@ -766,22 +864,34 @@ def run_detection(timeout_s: float = 3.5, want: int = 5) -> Dict[str, Any]:
             last_ts[s] = ts
             seen[s] += 1
             progressed = True
-            if s == 1:
-                shape1 = frame.shape
+            if s == 1 and centers is None:
+                centers = zone_centers(frame.shape)
             boxes = run_yolo(frame, s)
             if boxes:
-                samples[s].append(boxes[0])
+                samples[s].append(primary_sample(boxes, centers) if s == 1 else boxes[0])
         if not progressed:
             time.sleep(0.04)
 
     s1 = samples.get(1, [])
     s2 = samples.get(2, [])
-    if 1 not in active or shape1 is None:
+    if centers is None:
         return {"ok": False, "reason": "Camera 1 chưa có hình"}
-    if len(s1) < 3:
-        return {"ok": False, "reason": f"Camera 1 chỉ thấy vật {len(s1)}/{want} frame"}
+    if len(s1) < MIN_CENTER_HITS:
+        reason = f"Camera 1 chỉ thấy vật ở {len(s1)}/{want} khung hình. "
+        if s2:
+            reason += f"Camera 2 thấy vật ở {len(s2)}/{want} khung hình nhưng chỉ hỗ trợ phân loại. "
+        return {"ok": False, "track": True, "reason": reason + "Chưa thấy vật ổn định trên Camera 1."}
 
-    allv = s1 + s2
+    # Không lấy trung bình hai vật ở hai vùng khác nhau thành một tâm giả.
+    inside = [b for b in s1 if b["position"]["inside"]]
+    hit_counts = Counter(b["position"]["id"] for b in inside)
+    counts = hit_counts or Counter(b["position"]["id"] for b in s1)
+    zone_id = counts.most_common(1)[0][0]
+    hits = hit_counts[zone_id]
+    centered = hits >= MIN_CENTER_HITS
+    primary = [b for b in (inside if centered else s1) if b["position"]["id"] == zone_id]
+    positions = [b["position"] for b in primary]
+    allv = primary + s2
     votes = Counter(s["cat"] for s in allv)
     # Chon nhom: cong DO TIN CAY cua tung phieu (phieu chac hon nang hon).
     score: Dict[str, float] = {}
@@ -790,19 +900,20 @@ def run_detection(timeout_s: float = 3.5, want: int = 5) -> Dict[str, Any]:
     winner = max(score, key=score.get)
     nwin = votes[winner]
     agree = nwin / float(len(allv))
-    votes_cam = {1: dict(Counter(x["cat"] for x in s1)), 2: dict(Counter(x["cat"] for x in s2))}
+    votes_cam = {1: dict(Counter(x["cat"] for x in primary)), 2: dict(Counter(x["cat"] for x in s2))}
     if agree < float(config.get("min_agree", 0.5)):
         return {"ok": False, "reason": "Các frame / 2 camera không thống nhất nhóm trái cây ("
                 + ", ".join(f"{CATEGORY_LABEL[k]} {v}" for k, v in votes.items()) + ")",
-                "votes": dict(votes), "votes_cam": votes_cam}
+                "votes": dict(votes), "votes_cam": votes_cam, "track": True}
     chosen = [s for s in allv if s["cat"] == winner]
     conf = float(np.mean([s["conf"] for s in chosen]))
     top_cls = Counter(s["cls"] for s in chosen).most_common(1)[0][0]
-    # Camera lap nghieng/nhin tu tren xuong nen vat cao bi keo len: lay diem "chan vat" (gan canh duoi o) thay vi tam o.
-    cy = float(np.median([s["y2"] - FOOT_FRAC * (s["y2"] - s["y1"]) for s in s1]))   # vi tri chi lay tu camera 1
-    zone = zone_of(cy, shape1)
+    zone = positions[0]
     return {"ok": True, "cat": winner, "cat_label": CATEGORY_LABEL[winner], "cls": top_cls,
-            "conf": round(conf, 3), "zone": zone["id"], "zone_index": zone["index"], "e": zone["e"],
+            "conf": round(conf, 3), "zone": zone_id, "zone_index": zone["index"],
+            "centered": centered, "center_hits": hits, "radius_px": zone["radius_px"],
+            "distance_px": round(float(np.median([p["distance_px"] for p in positions])), 1),
+            "e": round(float(np.median([p["e"] for p in positions])), 3),
             "frames": len(s1), "frames2": len(s2), "cam2": 2 in active,
             "votes": dict(votes), "votes_cam": votes_cam, "agree": round(agree, 2)}
 
@@ -818,7 +929,7 @@ def live_detect_thread():
             if not inference_lock.acquire(blocking=False):     # dang nhan dien that -> nhuong
                 continue
             inference_lock.release()
-            frame, _ = cams[s].get()
+            frame, ts = cams[s].get()
             if frame is None:
                 continue
             try:
@@ -827,26 +938,56 @@ def live_detect_thread():
                 print(f"[Live {s}] {e}")
                 continue
             with last_det_lock:
-                last_det[s]["boxes"], last_det[s]["ts"] = boxes, time.time()
+                last_det[s] = {"boxes": boxes, "ts": ts, "shape": frame.shape}
+
+
+def live_snapshot(slot):
+    with last_det_lock:
+        d = last_det[slot]
+        if not config["live_detect"] or not d["boxes"] or time.time() - d["ts"] > FRAME_TTL:
+            return None
+        return d
+
+
+def live_detections(cameras):
+    rows = []
+    for slot in CAM_SLOTS:
+        d = live_snapshot(slot)
+        if not d or cameras[str(slot)]["open"] is None:
+            continue
+        centers = zone_centers(d["shape"]) if slot == 1 else None
+        for b in d["boxes"]:
+            rows.append({"camera": slot, "cat": b["cat"], "conf": round(b["conf"], 3),
+                         "position": zone_of(b, centers) if centers else None})
+    return rows
 
 
 def draw_overlay(frame, slot: int):
     rx, ry, rw, rh = roi_px(frame.shape, slot)
     cv2.rectangle(frame, (rx, ry), (rx + rw, ry + rh), (80, 220, 120), 2)
-    if slot == 1:               # chi camera 1 co 9 vung gap
+    snapshot = live_snapshot(slot)
+    boxes = snapshot["boxes"] if snapshot else []
+    if slot == 1:
+        centers = zone_centers(frame.shape)
+        active = {p["id"] for p in (zone_of(b, centers) for b in boxes) if p["inside"]}
         for i in range(1, ZONE_ROWS):
             y = ry + int(rh * i / ZONE_ROWS)
             cv2.line(frame, (rx, y), (rx + rw, y), (80, 220, 120), 1)
-        for i in range(ZONE_ROWS):
-            y = ry + int(rh * (i + 0.5) / ZONE_ROWS)
-            cv2.putText(frame, str(ZONE_FIRST + i), (rx + 4, y + 5), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (80, 220, 120), 1)
+        for i, (x, y, radius, _) in enumerate(centers):
+            point = (round(x), round(y))
+            color = (60, 255, 90) if ZONE_IDS[i] in active else (0, 200, 255)
+            cv2.circle(frame, point, round(radius), (25, 45, 45), 3, cv2.LINE_AA)
+            cv2.circle(frame, point, round(radius), color, 2, cv2.LINE_AA)
+            cv2.drawMarker(frame, point, color, cv2.MARKER_CROSS, 11, 2)
+            cv2.putText(frame, str(ZONE_FIRST + i), (rx + 4, round(y) + 5), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2)
     cv2.putText(frame, f"CAM {slot}", (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
-    with last_det_lock:
-        d = last_det[slot]
-        boxes = list(d["boxes"]) if time.time() - d["ts"] < 1.5 else []
     for b in boxes:
         col = CATEGORY_BGR.get(b["cat"], (200, 200, 60))
         cv2.rectangle(frame, (b["x1"], b["y1"]), (b["x2"], b["y2"]), col, 2)
+        if slot == 1:
+            point = tuple(round(v) for v in box_center(b))
+            cv2.circle(frame, point, 6, (25, 45, 45), -1, cv2.LINE_AA)
+            cv2.circle(frame, point, 4, (255, 255, 255), -1, cv2.LINE_AA)
         # cv2.putText khong ve duoc dau tieng Viet -> dung ma nhom khong dau
         cv2.putText(frame, f'{b["cat"]} ({b["cls"]}) {b["conf"]:.2f}', (b["x1"], max(14, b["y1"] - 6)),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.5, col, 2)
@@ -856,15 +997,19 @@ def draw_overlay(frame, slot: int):
 # ============================================================================
 # QUY TRINH 2 PHA (state)
 # ============================================================================
-job_lock = threading.Lock()
+job_lock = threading.RLock()
+# Moi lan dung/bo qua/reset, ket qua YOLO dang tinh khong con quyen gui lenh cho tay may.
+job_epoch = 0
 job: Dict[str, Any] = {"stage": "IDLE", "cat": None, "cls": None, "zone": None, "note": "Sẵn sàng"}
 last_result: Dict[str, Any] = {}
-detect_lock = threading.Lock()
 stats: Dict[str, int] = Counter()
 
 
 def set_job(stage: str, note: str = "", **kw):
+    global job_epoch
     with job_lock:
+        if stage in ("IDLE", "WAITING", "ERROR"):
+            job_epoch += 1
         job["stage"] = stage
         job["note"] = note
         for k, v in kw.items():
@@ -874,176 +1019,190 @@ def set_job(stage: str, note: str = "", **kw):
 
 
 def reset_job(note: str = "Sẵn sàng"):
-    set_job("IDLE", note, cat=None, cls=None, zone=None, event_id=None)
-
-
-def do_skip() -> bool:
-    """Bo qua vat dang giu: nha vat, dung kich ban, chay lai bang tai."""
-    if serial_conn is None or not serial_conn.is_open:
-        return False
-    send_to_esp32("RELEASE_OBJECT")
-    send_to_esp32("STOP")
-    send_to_esp32("BELT:START")
-    reset_job("Đã bỏ qua - băng tải chạy lại")
-    return True
+    set_job("IDLE", note, cat=None, cls=None, zone=None, event_id=None, place_payload=None)
 
 
 # ---- Tam dung tu dong: bam nut tren web -> cánh tay dung, khong tu gap khi nhan dien vat ----
 arm_paused = False
+DETECTION_STAGES = ("DETECTING", "TRACKING", "VERIFY")
 
 
 def set_pause(on: bool) -> bool:
-    """Bat/tat che do TAM DUNG. Khi bat: dung kich ban dang chay, bang tai cho vat di qua, khong gap nua."""
+    """Không nhả vật đang chờ khi chuyển chế độ tay máy."""
     global arm_paused
-    arm_paused = bool(on)
     with job_lock:
-        busy = job["stage"] in ("PHASE1", "PHASE2", "RUN_ALL")
-    if arm_paused:
-        send_to_esp32("STOP")                      # dung cánh tay ngay (huy kich ban dang chay)
-        if not busy:                               # dang cho/nhan dien thi cho bang tai chay tiep
-            send_to_esp32("BELT:START")
-        reset_job("⏸ ĐÃ TẠM DỪNG cánh tay - không tự gắp khi nhận diện vật")
-        add_log("SYS", "Tạm dừng: cánh tay đứng yên" + (" (đang giữ vật giữa chừng, băng tải giữ nguyên)" if busy else ", băng tải cho vật đi qua"))
-    else:
-        reset_job("▶ Đã tiếp tục - cánh tay tự gắp khi nhận diện vật")
-    return arm_paused
-
-
-_wait_seq = 0
+        if arm_paused == bool(on):
+            return arm_paused
+        arm_paused = bool(on)
+        if job["stage"] in (*DETECTION_STAGES, "WAITING"):
+            if arm_paused:
+                wait_job("Tay máy đang tạm dừng.")
+            elif not esp_connected():
+                wait_job("Kiểm tra kết nối ESP32 trước khi gắp.")
+            else:
+                start_detection()
+        elif arm_paused:
+            # PAUSE_ARM có thể nhả vật nếu DETECT đang trên đường truyền.
+            if serial_conn is not None and serial_conn.is_open:
+                send_to_esp32("STOP")
+            reset_job("Đã tạm dừng tay máy và băng chuyền.")
+        else:
+            reset_job("▶ Đã tiếp tục - cánh tay tự gắp khi nhận diện vật")
+        return arm_paused
 
 
 def wait_job(note: str) -> None:
-    """Vao trang thai WAITING (giu bang tai). Neu bat 'tu bo qua' thi tu cho vat di sau N giay."""
-    global _wait_seq
-    _wait_seq += 1
-    mine = _wait_seq
-    secs = float(config.get("auto_skip_s", 0) or 0)
-    set_job("WAITING", note + (f" Tự bỏ qua sau {secs:g} giây." if secs > 0 else ""))
-    if secs <= 0:
-        return
+    """ESP32 đã dừng ở DETECT. Giữ yêu cầu chạy lại cho đến khi hoàn tất pha thả."""
+    set_job("WAITING", "Băng chuyền đang dừng. " + note)
 
-    def _later():
-        time.sleep(secs)
+
+def esp_connected():
+    conn = serial_conn
+    return bool(conn and conn.is_open and time.time() - last_pong < 3 * HEARTBEAT_S)
+
+
+def start_detection():
+    """Gọi khi đang giữ job_lock và ESP32 đã giữ vật."""
+    set_job("DETECTING", "Đang nhận diện...", cat=None, cls=None, zone=None, event_id=None)
+    threading.Thread(target=track_held_object, args=(job_epoch,), daemon=True).start()
+
+
+def track_held_object(epoch: int):
+    """Một lượt cảm biến chỉ có một luồng theo dõi, dừng ngay khi đã gửi kịch bản."""
+    deadline = time.monotonic() + TRACK_TIMEOUT_S
+    time.sleep(max(0.0, float(config["settle_s"])))
+    while True:
         with job_lock:
-            still = job["stage"] == "WAITING" and mine == _wait_seq
-        if still:
-            add_log("SYS", f"Tự bỏ qua sau {secs:g} giây")
-            do_skip()
-
-    threading.Thread(target=_later, daemon=True).start()
-
-
-def detect_with_retry() -> Dict[str, Any]:
-    """Nhan dien; neu Camera 1 chua thay vat (vat con rung/chua vao ROI) thi thu lai vai lan."""
-    n = max(1, int(config.get("detect_attempts", 3)))
-    r: Dict[str, Any] = {"ok": False, "reason": "chưa nhận diện"}
-    for i in range(n):
-        r = run_detection()
-        if r["ok"] or not str(r.get("reason", "")).startswith("Camera 1 chỉ thấy"):
-            return r
-        if i < n - 1:
-            set_job("DETECTING", f"Chưa thấy vật trong ROI Camera 1, thử lại ({i + 2}/{n})...")
-            time.sleep(0.4)
-    return r
+            if epoch != job_epoch or arm_paused or job["stage"] not in DETECTION_STAGES:
+                return
+            if time.monotonic() >= deadline:
+                wait_job("Hết thời gian theo dõi. Kiểm tra vị trí vật trước khi thử lại.")
+                return
+        handle_detect(epoch)
+        with job_lock:
+            if epoch != job_epoch or job["stage"] != "TRACKING":
+                return
+        time.sleep(0.12)
 
 
-def handle_detect():
+def track_position():
+    if job["stage"] != "TRACKING":
+        set_job("TRACKING", "Băng chuyền đang dừng. Tay máy sẽ tự gắp khi vật ở gần tâm. Giữ tay ngoài vùng gắp.")
+
+
+def pause_for_teaching():
+    """Không dùng kết quả đang tính để tự gắp khi người dùng bắt đầu dạy lại."""
+    with job_lock:
+        if job["stage"] in DETECTION_STAGES:
+            set_pause(True)
+
+
+def score_detection(r, attempt):
+    fz = fuzzy_pick_score(r["conf"], r["e"], config["r_pick"], config["r_verify"])
+    if not r["centered"]:
+        fz["action"] = "REJECT"
+    fz.update(cat=r["cat"], cls=r["cls"], zone=r["zone"], attempt=attempt, ts=time.time())
+    last_fuzzy.clear()
+    last_fuzzy.update(fz)
+    return fz
+
+
+def handle_detect(epoch: int):
     """ESP32 gui DETECT: nhan dien (2 camera) + logic mo roi gui pha 1."""
-    if not detect_lock.acquire(blocking=False):
-        add_log("SYS", "Bỏ qua DETECT trùng; giữ băng tải dừng")
-        return
     try:
-        if arm_paused:
-            add_log("SYS", "Đang TẠM DỪNG: bỏ qua vật, cho băng tải chạy tiếp")
-            send_to_esp32("BELT:START")
-            return
-        set_job("DETECTING", "Đang nhận diện...", cat=None, cls=None, zone=None)
-        time.sleep(max(0.0, float(config.get("settle_s", 0.6))))   # cho vat dung yen han roi moi chup
         # VERIFY = "chưa chắc" -> giữ băng tải, nhận diện lại (tối đa FUZZY_VERIFY_RETRIES lần)
         for attempt in range(1 + FUZZY_VERIFY_RETRIES):
-            r = detect_with_retry()
-            last_result.clear()
-            last_result.update(r, ts=time.time())
-            if not r["ok"]:
-                wait_job(f"Không nhận diện được: {r['reason']}. Giữ băng tải - bấm 'Bỏ qua' để cho vật đi.")
+            if epoch != job_epoch or arm_paused:
                 return
-            label = r["cat_label"]
-            if r["conf"] < float(config.get("min_conf", 0.20)):
-                wait_job(f"Độ tin cậy {r['conf']:.2f} < ngưỡng an toàn {config['min_conf']:.2f} ({label}). Bấm 'Bỏ qua' để cho vật đi.")
-                return
-            fz = fuzzy_pick_score(r["conf"], r["e"], float(config.get("r_pick", 70.0)),
-                                  float(config.get("r_verify", 40.0)))
-            fz.update(cat=r["cat"], cls=r["cls"], zone=r["zone"], attempt=attempt + 1, ts=time.time())
-            last_fuzzy.clear()
-            last_fuzzy.update(fz)
+            r = run_detection()
+            with job_lock:
+                if epoch != job_epoch or r is None:
+                    return
+                last_result.clear()
+                last_result.update(r, ts=time.time())
+                if not r["ok"]:
+                    if r.get("track"):
+                        track_position()
+                    else:
+                        wait_job(f"Không nhận diện được: {r['reason']}")
+                    return
+                label = r["cat_label"]
+                if not r["centered"]:
+                    score_detection(r, attempt + 1)
+                    track_position()
+                    return
+                if r["conf"] < float(config.get("min_conf", 0.20)):
+                    track_position()
+                    return
+            fz = score_detection(r, attempt + 1)
             ev_id = log_fuzzy(r["cat"], r["cls"], r["zone"], fz)
             add_log("FUZZY", f'{label}: conf={fz["conf"]} e={fz["e"]} -> R={fz["R"]} => {fz["action"]} (lần {attempt + 1})')
             if not config.get("use_fuzzy", False):
-                add_log("SYS", f"Điều khiển theo model: {label} ({r['cls']}, conf {r['conf']:.2f}) tại {r['zone']} -> gắp")
                 break
             if fz["action"] != "VERIFY":
                 break
-            set_job("VERIFY", f"Fuzzy VERIFY (R={fz['R']}): giữ băng tải, nhận diện lại...",
-                    cat=r["cat"], cls=r["cls"], zone=r["zone"])
-        direct = not config.get("use_fuzzy", False)
-        if not direct and fz["action"] == "REJECT":
-            wait_job(f"Fuzzy REJECT (R={fz['R']}, conf={fz['conf']}, e={fz['e']}). Giữ băng tải - bấm 'Bỏ qua' để cho vật đi.")
-            return
-        if not direct and fz["action"] == "VERIFY":
-            wait_job(f"Fuzzy vẫn VERIFY sau {1 + FUZZY_VERIFY_RETRIES} lần (R={fz['R']}). Giữ băng tải - bấm 'Bỏ qua' hoặc đặt lại vật.")
-            return
-        if arm_paused:                    # bam Tam dung trong luc dang nhan dien
-            add_log("SYS", "Tạm dừng được bấm khi đang nhận diện: không gắp, cho băng tải chạy tiếp")
-            send_to_esp32("BELT:START")
-            return
-        with _scn_lock:
-            pick = scenarios.get(pick_key(r["zone"]), [])
-            place = scenarios.get(place_key(r["cat"]), [])
-        if not pick:
-            wait_job(f"Chưa có kịch bản GẮP cho {r['zone']}. Giữ băng tải.")
-            return
-        if not place:
-            wait_job(f"Chưa có kịch bản THẢ cho thùng '{label}'. Giữ băng tải.")
-            return
-        merged, why = (merged_payload(pick, place) if config.get("merge_phases", True) else (None, "tắt gộp"))
-        if merged:
-            set_job("RUN_ALL", f"{label} ({r['cls']}, {r['conf']:.2f}) tại {r['zone']}: gắp - nâng - đưa - thả (1 mạch, {len(pick) + len(place)} bước)",
-                    cat=r["cat"], cls=r["cls"], zone=r["zone"], event_id=ev_id)
-            if not send_to_esp32("RUN:" + merged):
-                wait_job("Gửi kịch bản gắp+thả thất bại (UART). Giữ băng tải.")
-            return
-        if config.get("merge_phases", True):
-            add_log("SYS", f"Không gộp được 2 pha ({why}) -> chạy 2 pha riêng")
-        set_job("PHASE1", f"{label} ({r['cls']}, {r['conf']:.2f}) tại {r['zone']}: gắp - nâng - đưa",
-                cat=r["cat"], cls=r["cls"], zone=r["zone"], event_id=ev_id)
-        if not send_to_esp32("RUNHOLD:" + steps_to_payload(pick)):
-            wait_job("Gửi kịch bản gắp thất bại (UART). Giữ băng tải.")
+            with job_lock:
+                if epoch != job_epoch:
+                    return
+                set_job("VERIFY", f"Fuzzy VERIFY (R={fz['R']}): giữ băng tải, nhận diện lại...",
+                        cat=r["cat"], cls=r["cls"], zone=r["zone"])
+        with job_lock:
+            if epoch == job_epoch and not arm_paused:
+                if not esp_connected():
+                    wait_job("Chưa xác nhận được kết nối ESP32.")
+                else:
+                    dispatch_pick(r, fz, ev_id)
     except Exception as e:
-        wait_job(f"Lỗi nhận diện: {e}")
-    finally:
-        detect_lock.release()
+        with job_lock:
+            if epoch == job_epoch:
+                wait_job(f"Lỗi nhận diện: {e}")
+
+
+def dispatch_pick(r, fz, ev_id):
+    label = r["cat_label"]
+    direct = not config.get("use_fuzzy", False)
+    if not direct and fz["action"] == "REJECT":
+        wait_job(f"Fuzzy REJECT (R={fz['R']}, conf={fz['conf']}, e={fz['e']}).")
+        return
+    if not direct and fz["action"] == "VERIFY":
+        wait_job(f"Fuzzy vẫn VERIFY sau {1 + FUZZY_VERIFY_RETRIES} lần (R={fz['R']}).")
+        return
+    pick, place, reason = pick_and_place(r["zone"], r["cat"])
+    if reason:
+        wait_job(f"{label} ở vùng {r['zone_index']}. {reason} Hãy dạy đủ cả hai pha rồi nhận diện lại.")
+        return
+    merged, why = (merged_payload(pick, place) if config.get("merge_phases", True) else (None, "tắt gộp"))
+    if merged:
+        set_job("RUN_ALL", f"{label} ({r['cls']}, {r['conf']:.2f}) tại {r['zone']}: gắp - nâng - đưa - thả (1 mạch, {len(pick) + len(place)} bước)",
+                cat=r["cat"], cls=r["cls"], zone=r["zone"], event_id=ev_id)
+        if not send_to_esp32("RUN:" + merged):
+            set_job("ERROR", "Gửi kịch bản gắp và thả thất bại. Kiểm tra UART.")
+        return
+    if config.get("merge_phases", True):
+        add_log("SYS", f"Không gộp được 2 pha ({why}) -> chạy 2 pha riêng")
+    set_job("PHASE1", f"{label} ({r['cls']}, {r['conf']:.2f}) tại {r['zone']}: gắp - nâng - đưa",
+            cat=r["cat"], cls=r["cls"], zone=r["zone"], event_id=ev_id, place_payload=steps_to_payload(place))
+    if not send_to_esp32("RUNHOLD:" + steps_to_payload(pick)):
+        set_job("ERROR", "Gửi kịch bản gắp thất bại. Kiểm tra UART.")
 
 
 def handle_done():
     with job_lock:
         stage, cat, ev_id = job["stage"], job["cat"], job.get("event_id")
+        if stage == "PHASE1":
+            place_payload = job.pop("place_payload", None)
+            set_job("PHASE2", f"Pha 2: thả vào thùng '{CATEGORY_LABEL.get(cat, cat)}'")
+            if not place_payload or not send_to_esp32("RUN:" + place_payload):
+                set_job("ERROR", "Không gửi được pha thả. Băng chuyền vẫn dừng.")
+        elif stage in ("PHASE2", "RUN_ALL"):
+            stats["total"] += 1
+            stats[f"cat_{cat}"] += 1
+            reset_job(f"Hoàn tất ({CATEGORY_LABEL.get(cat, cat)})")
     if stage in ("PHASE2", "RUN_ALL") and ev_id:
         try:
             db.set_result(ev_id, "done")
         except Exception as ex:
             print(f"[DB] Lỗi cập nhật kết quả: {ex}")
-    if stage == "PHASE1":
-        with _scn_lock:
-            place = scenarios.get(place_key(cat), [])
-        set_job("PHASE2", f"Pha 2: thả vào thùng '{CATEGORY_LABEL.get(cat, cat)}'")
-        if not send_to_esp32("RUN:" + steps_to_payload(place)):
-            set_job("WAITING", "Gửi kịch bản thả thất bại (UART)")
-    elif stage in ("PHASE2", "RUN_ALL"):
-        stats["total"] += 1
-        stats[f"cat_{cat}"] += 1
-        reset_job(f"Hoàn tất ({CATEGORY_LABEL.get(cat, cat)}) - băng tải chạy lại")
-    else:
-        reset_job()
 
 
 def heartbeat_thread():
@@ -1063,17 +1222,39 @@ def on_esp32_message(line: str):
     if not (line.startswith("LOG:") or line.startswith("STEP:")):
         add_log("RX", line)
     if line == "READY":                 # board vua khoi dong -> dat lai kenh PCA da luu
-        threading.Thread(target=send_servo_setup, daemon=True).start()
-    if line == "DETECT":
+        reset_job("ESP32 vừa khởi động, băng tải dừng")
+        send_servo_setup()
+    elif line.startswith("STATUS:"):
         with job_lock:
-            stale = job["stage"] not in ("IDLE",)
-        if stale:
-            add_log("SYS", "DETECT mới: bỏ job cũ chưa có DONE")
-        threading.Thread(target=handle_detect, daemon=True).start()
+            if "pca=ERROR" in line or "drive=ERROR" in line or "map=WAIT" in line:
+                set_job("ERROR", "Kiểm tra PCA9685, bảng kênh và bộ điều khiển băng tải. " + line)
+            elif job["stage"] == "IDLE" and "state=DETECTING," in line and "belt=STOP," in line:
+                wait_job("ESP32 đang giữ vật từ lần trước. Kiểm tra vùng gắp trước khi tiếp tục.")
+            elif job["stage"] == "IDLE":
+                reset_job("ESP32 đã nhận cấu hình")
+    elif line == "STATE:IDLE":
+        # DETECT co the vo hang doi UART ngay truoc khi nguoi dung bam STOP.
+        with job_lock:
+            if job["stage"] in (*DETECTION_STAGES, "WAITING"):
+                reset_job("ESP32 đã hủy lượt nhận diện")
+    elif line == "DETECT":
+        with job_lock:
+            if job["stage"] != "IDLE":
+                add_log("SYS", "Bỏ qua DETECT trùng")
+            elif arm_paused:
+                wait_job("Cảm biến đã thấy vật. Tay máy đang tạm dừng.")
+            else:
+                start_detection()
     elif line == "DONE":
         handle_done()
     elif line.startswith("ERROR:Detection timeout"):
-        set_job("WAITING", "ESP32 báo timeout - bấm 'Bỏ qua' để tiếp tục")
+        with job_lock:
+            if job["stage"] in DETECTION_STAGES:
+                wait_job("ESP32 báo quá thời gian nhận diện. Kiểm tra vật rồi thử lại.")
+    elif line == "STATE:LINK_LOST":
+        set_job("ERROR", "Mất kết nối ESP32, băng tải đã dừng. Kiểm tra tay máy trước khi chạy lại.")
+    elif line.startswith(("ERROR:PCA9685", "ERROR:Belt STALL", "ERROR:Encoder", "ERROR:RUN:", "ERROR:BELT: kiem tra")):
+        set_job("ERROR", line[6:])
 
 
 # ============================================================================
@@ -1317,8 +1498,13 @@ def index():
 
 
 def _mjpeg(slot: int):
+    previous = None
     while True:
-        frame, _ = cams[slot].get()
+        frame, ts = cams[slot].get()
+        if frame is not None and ts == previous:
+            time.sleep(0.005)
+            continue
+        previous = ts
         if frame is None:
             frame = np.zeros((360, 640, 3), np.uint8)
             msg = "Camera 2 dang tat" if cams[slot].target < 0 else f"Chua co tin hieu camera {slot}"
@@ -1328,7 +1514,7 @@ def _mjpeg(slot: int):
         okk, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 75])
         if okk:
             yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + buf.tobytes() + b"\r\n"
-        time.sleep(0.07)
+        time.sleep(0.25 if frame is None or not ts else 1 / 30)
 
 
 @app.route("/video")
@@ -1343,15 +1529,17 @@ def video(slot: int = 1):
 def api_state():
     with job_lock:
         j = dict(job)
+        j.pop("place_payload", None)
     with _scn_lock:
         counts = {k: len(v) for k, v in scenarios.items()}
     conn = serial_conn
+    cameras = {str(s): cams[s].status() for s in CAM_SLOTS}
     return jsonify({
         "connected": bool(conn and conn.is_open),
-        "esp_alive": bool(conn and conn.is_open and time.time() - last_pong < 3 * HEARTBEAT_S),
+        "esp_alive": esp_connected(),
         "port": conn.port if conn else None,
-        "cameras": {str(s): {"target": cams[s].target, "open": cams[s].open_index} for s in CAM_SLOTS},
-        "model_ready": model is not None,
+        "cameras": cameras, "live_detections": live_detections(cameras),
+        "model_ready": model is not None, "model_error": model_error,
         "categories": categories_info(), "model_classes": model_classes_info(),
         "zones": ZONE_IDS, "servo_names": SERVO_NAMES,
         "paused": arm_paused,
@@ -1370,13 +1558,16 @@ def api_ports():
 
 @app.route("/api/connect", methods=["POST"])
 def api_connect():
-    global serial_conn
+    global serial_conn, last_pong
     d = request.get_json(silent=True) or {}
     port = d.get("port")
     if not port:
         return fail("Chưa chọn cổng COM")
-    with serial_lock:
+    with job_lock, serial_lock:
+        reset_job("Đang kết nối ESP32")
+        last_pong = 0.0
         if serial_conn:
+            serial_conn.send("STOP")
             serial_conn.disconnect()
         conn = SerialConnection(port, int(d.get("baud", DEFAULT_BAUD)))
         conn.callbacks.append(on_esp32_message)
@@ -1386,15 +1577,17 @@ def api_connect():
             return fail(conn.last_error)
         serial_conn = conn
     add_log("SYS", f"Đã kết nối {port}")
-    threading.Thread(target=lambda: (time.sleep(1.5), send_servo_setup()), daemon=True).start()
+    send_servo_setup()  # Neu board reset, READY se yeu cau gui lai.
     return ok(port=port)
 
 
 @app.route("/api/disconnect", methods=["POST"])
 def api_disconnect():
     global serial_conn
-    with serial_lock:
+    with job_lock, serial_lock:
+        reset_job("Đã ngắt kết nối ESP32")
         if serial_conn:
+            serial_conn.send("STOP")
             serial_conn.disconnect()
         serial_conn = None
     add_log("SYS", "Đã ngắt kết nối")
@@ -1411,23 +1604,30 @@ def api_cameras():
 @app.route("/api/camera", methods=["POST"])
 def api_camera():
     d = request.get_json(silent=True) or {}
-    try:
-        slot = int(d.get("slot", 1))
-        idx = int(d.get("index"))
-    except (TypeError, ValueError):
-        return fail("Index camera không hợp lệ")
-    if slot not in cams:
-        return fail("Chỉ có Camera 1 và Camera 2")
-    if slot == 1 and idx < 0:
-        return fail("Camera 1 (chính) không được tắt")
-    other = 2 if slot == 1 else 1
-    if idx >= 0 and cams[other].target == idx:
-        return fail(f"Camera {idx} đang được dùng cho Cam {other}")
-    cams[slot].set_target(idx)
-    config["camera" if slot == 1 else "camera2"] = idx
-    _save_json(CONFIG_FILE, config)
-    add_log("SYS", f"Cam {slot} -> " + (f"camera {idx}" if idx >= 0 else "tắt"))
-    return ok(slot=slot, index=idx)
+    with camera_config_lock:
+        targets = {slot: worker.target for slot, worker in cams.items()}
+        try:
+            if "cameras" in d:
+                targets = {s: int(d["cameras"][str(s)]) for s in CAM_SLOTS}
+            else:
+                slot = int(d.get("slot", 1))
+                if slot not in cams:
+                    return fail("Chỉ có Camera 1 và Camera 2")
+                targets[slot] = int(d["index"])
+        except (TypeError, ValueError, KeyError, IndexError):
+            return fail("Index camera không hợp lệ")
+        if targets[1] < 0 or targets[2] < -1:
+            return fail("Chọn camera chính và chọn hoặc tắt camera phụ")
+        if targets[1] == targets[2]:
+            return fail("Hai camera phải khác nhau")
+        if os.name == "nt" and any(i >= 0 and str(i) not in config.get("usb_cameras", {})
+                                   for i in targets.values()):
+            return fail("Chỉ sử dụng camera USB đã cấu hình")
+        for slot, idx in targets.items():
+            cams[slot].set_target(idx)
+        config.update(camera=targets[1], camera2=targets[2])
+        _save_json(CONFIG_FILE, config)
+    return ok(current=targets)
 
 
 # ---- Canh tay ----
@@ -1440,6 +1640,7 @@ def api_servo():
         return fail("Thiếu id/angle")
     if not (0 <= sid < SERVO_COUNT and 0 <= ang <= 180):
         return fail("Ngoài phạm vi")
+    pause_for_teaching()
     # Giao dien dung id 0..5, firmware ESP32 dung id 1..6 -> +1
     return ok() if send_to_esp32(f"SERVO:{sid + 1}:{ang}") else fail("UART chưa kết nối", 503)
 
@@ -1472,6 +1673,7 @@ def api_positions():
 @app.route("/api/home", methods=["POST"])
 def api_home():
     """Ve vi tri ban dau (HOME)."""
+    pause_for_teaching()
     return ok() if send_to_esp32("HOME") else fail("UART chưa kết nối", 503)
 
 
@@ -1488,8 +1690,29 @@ def api_home_save():
 
 @app.route("/api/skip", methods=["POST"])
 def api_skip():
-    """Bo qua vat dang giu: xoa job, tha vat, chay lai bang tai."""
-    return ok() if do_skip() else fail("UART chưa kết nối", 503)
+    # Trang cũ có thể vẫn còn nút Bỏ qua.
+    return fail("Đã tắt bỏ qua vật. Hãy hoàn tất gắp và thả.", 409)
+
+
+@app.route("/api/retry-pick", methods=["POST"])
+def api_retry_pick():
+    with job_lock:
+        if job["stage"] != "WAITING":
+            return fail("Không có vật đang chờ gắp", 409)
+        if arm_paused:
+            return fail("Tay máy đang tạm dừng. Hãy bật lại chế độ tự động.", 409)
+        if not esp_connected():
+            return fail("Kiểm tra kết nối ESP32 trước khi gắp.", 503)
+        start_detection()
+        return ok()
+
+
+def manual_run(cmd, **result):
+    """Không để lệnh chạy thử đưa ESP32 ra khỏi trạng thái đang giữ vật."""
+    with job_lock:
+        if job["stage"] != "IDLE":
+            return fail("Đang xử lý vật. Không thể chạy băng chuyền hoặc chạy thử kịch bản.", 409)
+        return ok(**result) if send_to_esp32(cmd) else fail("UART chưa kết nối", 503)
 
 
 @app.route("/api/pause", methods=["POST"])
@@ -1505,7 +1728,7 @@ def api_belt():
     d = request.get_json(silent=True) or {}
     act = d.get("action")
     if act == "start":
-        cmd = "BELT:START"
+        return manual_run("BELT:START")
     elif act == "stop":
         cmd = "BELT:STOP"
     elif act == "speed":
@@ -1517,9 +1740,10 @@ def api_belt():
 
 @app.route("/api/stop", methods=["POST"])
 def api_stop():
-    send_to_esp32("STOP")
-    reset_job("Đã dừng kịch bản")
-    return ok()
+    with job_lock:
+        sent = send_to_esp32("STOP")
+        reset_job("Đã dừng cánh tay và băng tải" if sent else "Không gửi được STOP qua UART")
+        return ok() if sent else fail("Không gửi được STOP qua UART", 503)
 
 
 # ---- Kich ban ----
@@ -1536,6 +1760,7 @@ def api_scn_save(key):
     good, msg, steps = validate_steps((request.get_json(silent=True) or {}).get("steps"))
     if not good:
         return fail(msg)
+    pause_for_teaching()
     with _scn_lock:
         scenarios[key] = steps
         _save_json(SCENARIO_FILE, scenarios)
@@ -1547,6 +1772,7 @@ def api_scn_append(key):
     """Them buoc = vi tri hien tai cua canh tay."""
     if key not in valid_keys():
         return fail("Khóa kịch bản không hợp lệ")
+    pause_for_teaching()
     angles = request_positions()
     source = "esp32"
     if angles is None:
@@ -1574,20 +1800,13 @@ def api_scn_play_both():
         return fail("Vùng gắp không hợp lệ")
     if cat not in CATEGORY_IDS:
         return fail("Nhóm trái cây không hợp lệ")
-    with _scn_lock:
-        pick = scenarios.get(pick_key(zone), [])
-        place = scenarios.get(place_key(cat), [])
-    if not pick:
-        return fail(f"Vùng {zone[4:]} chưa có kịch bản GẮP")
-    if not place:
-        return fail(f"Thùng '{CATEGORY_LABEL[cat]}' chưa có kịch bản THẢ")
+    pick, place, reason = pick_and_place(zone, cat)
+    if reason:
+        return fail(reason)
     payload, why = merged_payload(pick, place)
     if not payload:
         return fail("Không gộp được: " + why)
-    ok_send = send_to_esp32("RUN:" + payload)
-    if ok_send:
-        add_log("SYS", f"Chạy thử liền mạch: gắp vùng {zone[4:]} ({len(pick)} bước) + thả {CATEGORY_LABEL[cat]} ({len(place)} bước)")
-    return ok(steps=len(pick) + len(place)) if ok_send else fail("UART chưa kết nối", 503)
+    return manual_run("RUN:" + payload, steps=len(pick) + len(place))
 
 
 @app.route("/api/scenarios/<key>/play", methods=["POST"])
@@ -1598,7 +1817,7 @@ def api_scn_play(key):
         steps = scenarios.get(key, [])
     if not steps:
         return fail("Kịch bản đang trống")
-    return ok() if send_to_esp32("RUN:" + steps_to_payload(steps)) else fail("UART chưa kết nối", 503)
+    return manual_run("RUN:" + steps_to_payload(steps))
 
 
 # ---- Cau hinh nhan dien ----
@@ -1612,6 +1831,10 @@ def _parse_roi(v):
 @app.route("/api/config", methods=["POST"])
 def api_config():
     d = request.get_json(silent=True) or {}
+    if "center_radius_pct" in d:
+        pct = d["center_radius_pct"]
+        if type(pct) is not int or not 10 <= pct <= 100:
+            return fail("Bán kính vòng tâm phải từ 10% đến 100%")
     for key in ("roi", "roi2"):
         if key in d:
             try:
@@ -1628,18 +1851,16 @@ def api_config():
         if not (0 <= rv < rp <= 100):
             return fail("Cần 0 ≤ ngưỡng VERIFY < ngưỡng PICK ≤ 100")
         config["r_pick"], config["r_verify"] = rp, rv
-    if "auto_skip_s" in d:
-        config["auto_skip_s"] = max(0.0, min(600.0, float(d["auto_skip_s"])))
     if "settle_s" in d:
         config["settle_s"] = max(0.0, min(5.0, float(d["settle_s"])))
-    if "detect_attempts" in d:
-        config["detect_attempts"] = max(1, min(10, int(d["detect_attempts"])))
     if "use_fuzzy" in d:
         config["use_fuzzy"] = bool(d["use_fuzzy"])
     if "merge_phases" in d:
         config["merge_phases"] = bool(d["merge_phases"])
     if "live_detect" in d:
         config["live_detect"] = bool(d["live_detect"])
+    if "center_radius_pct" in d:
+        config["center_radius_pct"] = pct
     _save_json(CONFIG_FILE, config)
     return ok(config=config)
 
@@ -1662,16 +1883,13 @@ def api_class_map():
 @app.route("/api/test-detect", methods=["POST"])
 def api_test_detect():
     """Thu nhan dien (khong gui lenh cho robot)."""
+    if model is None:
+        load_model()
     r = run_detection()
     last_result.clear()
     last_result.update(r, ts=time.time())
     if r["ok"]:
-        fz = fuzzy_pick_score(r["conf"], r["e"], float(config.get("r_pick", 70.0)),
-                              float(config.get("r_verify", 40.0)))
-        fz.update(cat=r["cat"], cls=r["cls"], zone=r["zone"], attempt=0, ts=time.time())
-        last_fuzzy.clear()
-        last_fuzzy.update(fz)
-        r["fuzzy"] = fz
+        r["fuzzy"] = score_detection(r, 0)
     return jsonify({"success": r["ok"], **r})
 
 

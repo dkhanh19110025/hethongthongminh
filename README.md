@@ -14,18 +14,36 @@ Chạy: `pip install -r requirements.txt` → `python traicay.py` → mở http:
 | 🍋 Chanh | `chanh` | `place_chanh` |
 | 🚮 Không phải quả | `khong_phai_qua` | `place_khong_phai_qua` (gắp bỏ vật lạ) |
 
-Mô hình quy trình 2 pha: **pha 1** = kịch bản `zone1`–`zone5_pick` (gắp – nâng – đưa), **pha 2** = `place_*` (thả vào thùng). Kịch bản lấy từ dự án `ktra` (zone6, zone7 chưa dạy).
+Máy tính chạy YOLO, chọn vùng gắp từ `zone1_pick` đến `zone7_pick` và chọn kịch bản thả `place_*` theo nhóm. ESP32-S3 điều khiển tay máy và băng tải. Với `merge_phases: true`, máy tính gộp hai pha thành một lệnh `RUN` nếu đủ bộ đệm. Nếu tách pha, máy tính gửi `RUNHOLD`, đợi `DONE` rồi gửi `RUN` để thả.
 
 Model YOLO nên có 3 lớp `tao`, `chanh`, `khong_phai_qua` (huấn luyện bằng `train_phanloai_colab.ipynb`). Lớp tự xếp nhóm theo tên (`guess_category()`), chỉnh được trên web.
 
-## 2 camera
+## Camera USB
+
+Trên Windows, web lấy tên thiết bị qua `cv2-enumerate-cameras` và chỉ cho phép các mã USB trong `data/config.json` → `usb_cameras`. Số 2 gắn với `4a54:5233` (Web Camera), số 0 gắn với `046d:0836` (B525). Webcam tích hợp của laptop đã được loại khỏi danh sách. Quét camera chỉ đọc danh sách thiết bị. Khi camera được chọn mất kết nối, chương trình chờ đúng thiết bị đó.
 
 - **Camera 1 (chính)**: nhìn vùng gắp. Có ROI chia 7 vùng gắp (vùng 1–7); vị trí vật (vùng + độ lệch `e`) chỉ lấy từ camera này. Bắt buộc phải bật.
-- **Camera 2 (phụ)**: nhìn vật từ góc khác, chỉ **bỏ phiếu thêm** cho nhóm rác. Có ROI riêng. Chọn “— Tắt —” nếu không dùng.
+- **Camera 2 (phụ)** nhìn vật từ góc khác và bỏ phiếu thêm cho nhóm trái cây. Có ROI riêng. Chọn “— Tắt —” nếu không dùng.
 
-Khi có vật: lấy 5 frame từ mỗi camera. Camera 1 phải thấy vật ≥ 3/5 frame. Nhóm rác là nhóm được nhiều phiếu nhất trên tổng số frame của cả 2 camera và phải đạt tỉ lệ “2 cam thống nhất” (mặc định 60%, chỉnh trên web). `conf` đưa vào logic mờ là trung bình độ tin cậy của các frame thuộc nhóm thắng.
+### Căn tâm 7 vùng gắp
 
-Mẹo: cắm 2 camera vào **2 cổng USB khác nhau** (tốt nhất khác cụm cổng) để đủ băng thông; code đã ép định dạng MJPG để giảm tải.
+1. Tạm dừng tay máy và dừng băng tải. Trong **Cấu hình ROI & PCA9685 → ROI Camera 1**, chỉnh X, Y, Rộng và Cao để cả bảy tâm nằm trên mặt băng tải. Mỗi tâm phải trùng vị trí đã dạy cho kịch bản gắp tương ứng.
+2. Chỉnh **Bán kính tự gắp quanh tâm Cam 1**. Mặc định `center_radius_pct` là 100%, tương ứng vòng tròn lớn nhất nằm gọn trong một vùng. Có thể thu nhỏ nếu cần gắp sát tâm hơn. Kiểm tra lại cả bảy vùng khi thay đổi ROI hoặc góc camera.
+3. Bật **Khung trực tiếp**. Chấm trắng là tâm khung YOLO của từng sản phẩm. Vòng vàng chuyển xanh khi chấm trắng nằm trong vòng. Bảng **Nhận diện trực tiếp** hiện sản phẩm theo từng camera, kể cả lúc lệch tâm. Cam 2 chỉ hỗ trợ phân loại.
+4. Bấm **Thử nhận diện** để xem số khung hình đạt điều kiện, vùng và độ lệch tâm. Nút thử không gửi lệnh gắp. Nếu nạp model lỗi, nút này sẽ thử nạp lại `phanloai.pt`.
+
+Khi cảm biến thấy vật, ESP32 dừng băng tải và gửi `DETECT`. Trong chế độ tự động, sau thời gian chờ vật đứng yên, Cam 1 theo dõi vật tối đa 45 giây. Khi tâm vật ở trong **cùng một vòng ít nhất 3/5 khung hình**, hệ thống tự chọn đúng kịch bản, ví dụ vòng 1 chọn `zone1_pick`. Trong trạng thái **ĐANG THEO DÕI**, tay máy có thể chạy ngay khi đủ điều kiện. Tạm dừng trước khi chỉnh vật hoặc dạy kịch bản.
+
+### Khi băng chuyền đang giữ vật
+
+- Nếu tay máy tạm dừng, nhận diện chưa đạt hoặc thiếu kịch bản, băng chuyền tiếp tục dừng. Hệ thống không tự bỏ qua vật khi hết thời gian chờ.
+- Trước khi gắp, chương trình kiểm tra cả kịch bản gắp đúng vùng và kịch bản thả đúng nhóm. Hai pha phải có bước hợp lệ và góc kẹp (servo 6) phải có thay đổi. Phần mềm không thể xác nhận vật đã được gắp và thả thành công bằng góc servo.
+- Khi cảm biến đang giữ vật và tay máy tạm dừng, **Bật tự động và gắp khi gần tâm** khởi động lại việc theo dõi. Nếu đã bật tự động nhưng hết thời gian hoặc thiếu kịch bản, kiểm tra lại và bấm **Nhận diện lại và gắp**. Lưu kịch bản không kích hoạt chuyển động.
+- ESP32 tự chạy lại băng chuyền sau khi hoàn tất cả hai pha nếu chưa có lệnh dừng. **Dừng kịch bản** hủy lượt hiện tại và dừng cả tay máy lẫn băng chuyền.
+
+Các khung hình đạt điều kiện ở vùng đã chọn và phiếu Cam 2 được cộng theo độ tin cậy để chọn nhóm. Nhóm thắng phải đạt tỉ lệ “2 cam thống nhất” và độ tin cậy tối thiểu. `conf` là độ tin cậy trung bình của các phiếu cho nhóm thắng.
+
+Nếu hình bị đứng, xem FPS và trạng thái trên thanh công cụ. Chọn lại **2 — Web Camera** ở Cam 1 và **Tắt** ở Cam 2 rồi bấm **Dùng** để thử mở lại luồng lỗi. Nút **Kết nối** bên cạnh COM dùng riêng cho ESP32.
 
 ## Luật mờ nằm ở đâu?
 
@@ -51,7 +69,7 @@ Trên web có thẻ **“🧠 Logic mờ”**: hiện conf, e, điểm R, hành 
 **Hai đầu vào**
 
 - `conf` – độ tin cậy trung bình của YOLO (gộp 2 camera) cho nhóm rác thắng phiếu (0..1).
-- `e` – độ lệch tâm của vật so với **tâm dải vùng gắp** trên camera 1 (0 = đúng tâm, 1 = sát biên dải).
+- `e` – khoảng cách hai chiều giữa tâm khung YOLO và tâm vùng trên Cam 1, chia cho nửa cạnh ngắn của vùng và giới hạn ở 1.
 
 **Đầu ra** – điểm sẵn sàng gắp `R` (0..100), rồi đổi thành hành động:
 
@@ -59,7 +77,7 @@ Trên web có thẻ **“🧠 Logic mờ”**: hiện conf, e, điểm R, hành 
 | ------- | ---------- | ------------------------------------------------------ |
 | ≥ 70    | **PICK**   | gửi `RUNHOLD` cho robot gắp                            |
 | 40 – 70 | **VERIFY** | chưa chắc → giữ băng tải, nhận diện lại (tối đa 2 lần) |
-| < 40    | **REJECT** | không gắp; giữ băng tải chờ bấm “Bỏ qua”               |
+| < 40    | **REJECT** | giữ băng tải dừng để kiểm tra lại vật |
 
 Hai ngưỡng 70 và 40 chỉnh được trên web. Các tham số hình dạng tập mờ là hằng số trong code.
 
@@ -95,12 +113,32 @@ firmware/          firmware ESP32-S3 (giữ nguyên sơ đồ chân)
 data/              kịch bản, cấu hình, home, fuzzy_log.csv
 ```
 
-Sơ đồ chân ESP32-S3: PCA9685 SDA=10, SCL=11 · BTS7960 RPWM=2, LPWM=4 · Encoder A=5, B=6 · Cảm biến LM393=19 · UART 115200 qua USB.
+## Nạp và kiểm tra ESP32-S3
+
+| Thiết bị | Chân GPIO trên ESP32-S3 | Lưu ý |
+| --- | --- | --- |
+| PCA9685 | SDA 8, SCL 9 | Địa chỉ `0x40`, 50 Hz, mặc định CH0–CH5 |
+| BTS7960 | RPWM 2, LPWM 4 | Kiểm tra cả R_EN và L_EN trên module |
+| Encoder | A 5, B 6 | Đếm cạnh lên A, đọc B để xác định chiều |
+| LM393 | DO 19 | Mức LOW khi có vật, lọc 80 ms |
+| Máy tính | UART0 qua CH343 | 115200 baud, mỗi lệnh kết thúc bằng xuống dòng |
+
+**Dùng cổng USB–UART (CH343)** theo sơ đồ này. GPIO19 và GPIO20 dùng chung với [USB tích hợp của ESP32-S3](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/peripherals/gpio.html). Để dùng USB tích hợp, cần chuyển dây DO sang GPIO trống, sửa `SENSOR_PIN` tương ứng rồi bật USB CDC On Boot.
+
+1. Đỡ tay máy, ngắt nguồn động cơ và servo khi đấu dây, nạp và thử UART. Dùng [mức logic 3,3 V](https://documentation.espressif.com/esp32-s3_datasheet_en.pdf) cho tín hiệu vào ESP32-S3. Đo ngõ ra LM393 và encoder, chuyển mức nếu lên 5 V. Cấp [VCC của PCA9685](https://learn.adafruit.com/16-channel-pwm-servo-driver/pinouts) bằng 3,3 V, dùng nguồn riêng đủ dòng cho V+ của servo và nối chung GND.
+2. Mở [robot_teaching_web.ino](firmware/robot_teaching_web/robot_teaching_web.ino) trong Arduino IDE. Cấu hình đã biên dịch thử dùng **ESP32S3 Dev Module**, gói **esp32 by Espressif Systems 3.3.12**, **Adafruit PWM Servo Driver Library 3.0.3** và **Adafruit BusIO 1.17.4**. Đặt **USB CDC On Boot**, **USB DFU On Boot** và **USB Firmware MSC On Boot** thành **Disabled** nếu có. Chọn đúng COM của CH343 và nạp.
+3. Trong Serial Monitor chọn 115200 và Newline. Gửi `PING` để kiểm tra `PONG`. Gửi `STATUS` và kiểm tra `belt=STOP`, `pca=OK`, `drive=OK`. Che rồi bỏ tay khỏi cảm biến, gửi lại `STATUS` mỗi lần để kiểm tra `sensor=BLOCK` và `sensor=CLEAR`. Trước khi kết nối web, `map=WAIT` là bình thường. Nếu PCA9685 lỗi, kiểm tra nguồn, dây, địa chỉ rồi reset bo.
+4. Dùng `BELT:STATUS` đọc `count` trước và sau một vòng trục ra, chờ ít nhất 200 ms cho lần cập nhật cuối. Giá trị tuyệt đối của chênh lệch phải bằng `ENC_PPR` (đang giả định 330). Kiểm tra thông số động cơ thực tế trước khi dùng PID.
+5. Đóng Serial Monitor để giải phóng COM. Chạy `python traicay.py`, kết nối trên web và kiểm tra log `HOME_SET`, `MAP_SET`, `map=OK`. Khi reset, firmware tắt xung trên cả 16 kênh PCA9685 dành riêng cho tay máy. Lệnh **Về home**, chỉnh servo hoặc chạy kịch bản đầu tiên sẽ cấp xung cho cả sáu khớp. Kiểm tra tư thế HOME và giới hạn cơ khí khi chưa mang tải. Góc trên web là góc phần mềm đã ra lệnh, không có cảm biến phản hồi từng khớp.
+
+**Chạy thử không tải.** Băng tải chờ bấm **Chạy**. Khi có vật, băng tải dừng và gửi `DETECT`. Nút **Dừng kịch bản** gửi `STOP`, hủy chuyển động, giữ xung servo ở góc hiện tại và dừng băng tải. Nút **Dừng** trong mục băng tải chỉ dừng băng tải và hủy tự chạy lại. Khi mất liên lạc 6 giây, băng tải dừng, kịch bản đã nhận trên bo vẫn chạy hết. Nếu PWM từ 50/255 trở lên và không có xung encoder liên tục 1,5 giây, bo dừng băng tải và báo `Belt STALL`. Cần có cách ngắt nguồn truyền động độc lập khi thử máy.
+
+**Trước khi phân loại tự động**, kiểm tra nhãn của `phanloai.pt`, dạy đủ chuỗi gắp cho từng vùng sử dụng và dạy tọa độ thả riêng cho từng thùng. Nếu model chỉ có `tao` và `chanh`, vật không được phát hiện sẽ đi vào trạng thái chờ. Cần model có lớp `khong_phai_qua` để nhận diện trực tiếp nhóm thứ ba.
 
 ## Đổi kênh servo trên web (không cần sửa Arduino)
 
 Cả **6 servo** (Base, Shoulder, Elbow, Wrist, Tool Rotate, Gripper) đều đi qua PCA9685. Dây servo cắm vào **kênh CH0–CH15 bất kỳ**;
 thẻ **“🔌 Kênh PCA9685 của từng servo”** trên web cho chọn kênh cho từng servo (2 servo không được trùng kênh), nút **Thử** làm servo nhúc nhích để kiểm tra.
 Bảng kênh được lưu trong `data/config.json` (`pca_map`) và server tự gửi `SETMAP` xuống ESP32 mỗi khi kết nối hoặc khi board khởi động lại (READY). Mặc định CH0–CH5.
-Chân SDA/SCL của PCA9685 và các chân băng tải/cảm biến vẫn nằm trong firmware (`firmware/robot_teaching_web.ino`).
+Máy tính cũng gửi lại HOME từ `data/home.json` mỗi khi kết nối hoặc nhận `READY`. Khi đổi dây servo, hãy ngắt nguồn servo trước và kiểm tra lại thứ tự kênh.
 
