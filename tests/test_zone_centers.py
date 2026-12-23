@@ -31,7 +31,7 @@ class ZoneTests(unittest.TestCase):
             app, config=config, cams=cams, scenarios=scenarios, model=object(),
             run_yolo=self.detect, send_to_esp32=self.send, log_fuzzy=Mock(return_value=None), add_log=Mock(),
             arm_paused=False, job={"stage": "DETECTING"}, job_epoch=0,
-            stats=Counter(), serial_conn=Mock(is_open=True), last_pong=time.time(),
+            stats=Counter(), serial_conn=Mock(is_open=True, board={"pca": "OK", "map": "OK"}), last_pong=time.time(),
             last_result={}, last_fuzzy={}, last_det={}, _save_json=Mock()))
 
     def test_each_zone_dispatches_its_own_pick(self):
@@ -41,8 +41,53 @@ class ZoneTests(unittest.TestCase):
                 self.detect.return_value = [box(i)]
                 app.handle_detect(app.job_epoch)
                 self.assertEqual(app.job["zone"], f"zone{i}")
-                self.assertEqual(app.last_result["center_hits"], 5)
+                self.assertEqual(app.last_result["center_hits"], 3)
+                self.assertEqual(self.detect.call_count, 3)
+                self.detect.reset_mock()
                 self.send.assert_called_once_with("RUN:" + ",".join([str(i)] * 6) + "|90,90,90,90,90,90")
+
+    def test_direct_apple_at_zone_two_uses_servo_five_and_dispatches_before_logging(self):
+        # Mô phỏng trường hợp thực tế: servo 6 đứng yên, servo 5 đóng rồi mở.
+        app.config.update(center_radius_pct=125, min_conf=0.1, use_fuzzy=False)
+        app.scenarios.update(zone2_pick=[[90]*4+[52, 90], [90]*4+[180, 90]],
+                             place_tao=[[90]*4+[21, 90]])
+        self.detect.return_value = [box(2, dx=32, conf=0.352)]
+        app.cams[2].target = 1
+        app.cams[2].get.return_value = (None, 0)
+        app.cams[2].get.side_effect = None
+        order = []
+        self.send.side_effect = lambda cmd: order.append(cmd) or True
+        app.log_fuzzy.side_effect = lambda *args: order.append(args[-1]["action"])
+        app.handle_detect(app.job_epoch)
+        self.assertEqual(order, ["RUN:90,90,90,90,52,90|90,90,90,90,180,90|90,90,90,90,21,90", "PICK"])
+        self.assertEqual(app.last_result["sampled"], 3)
+        self.assertEqual(app.last_result["sampled2"], 0)
+        self.assertEqual(app.last_fuzzy["action"], "REJECT")
+
+    def test_disagreement_requires_full_vote_and_low_confidence_does_not_move(self):
+        self.detect.side_effect = [[box(2, cat="chanh")]] + [[box(2)]] * 4
+        app.handle_detect(app.job_epoch)
+        self.assertEqual(app.last_result["sampled"], 5)
+        self.assertEqual(app.job["cat"], "tao")
+        self.send.reset_mock()
+        self.detect.side_effect = None
+        self.detect.return_value = [box(2, conf=0.25)]
+        app.config["min_conf"] = 0.4
+        app.handle_detect(app.job_epoch)
+        self.assertEqual(app.job["stage"], "TRACKING")
+        self.send.assert_not_called()
+
+    def test_direct_mode_waits_for_missing_place_or_faulty_board(self):
+        self.detect.return_value = [box(2, cat="chanh")]
+        app.handle_detect(app.job_epoch)
+        self.assertEqual(app.job["stage"], "WAITING")
+        self.assertIn("thả Chanh", app.job["note"])
+        self.assertEqual(app.log_fuzzy.call_args.args[-1]["action"], "WAIT")
+        self.detect.return_value = [box(2)]
+        app.serial_conn.board["pca"] = "ERROR"
+        app.handle_detect(app.job_epoch)
+        self.assertIn("PCA9685", app.job["note"])
+        self.send.assert_not_called()
 
     def test_circle_and_roi_scaling(self):
         centers = app.zone_centers(FRAME.shape)
@@ -107,6 +152,38 @@ class ZoneTests(unittest.TestCase):
         self.assertFalse(app.zone_of(box(2, x - 320 + 30, y - 90), centers)["inside"])
         self.assertFalse(app.zone_of(box(2, x - 320, y - 90 + radius), centers)["inside"])
 
+    def test_expansion_keeps_taught_centers_and_one_vote_per_frame(self):
+        app.config["center_radius_pct"] = 100
+        old = app.zone_centers(FRAME.shape)
+        app.config["center_radius_pct"] = 125
+        new = app.zone_centers(FRAME.shape)
+        self.assertEqual([c[:2] for c in old], [c[:2] for c in new])
+        for i in range(1, 8):
+            b = box(i, dx=36)
+            self.assertFalse(app.zone_of(b, old)["inside"])
+            self.assertTrue(app.zone_of(b, new)["inside"])
+            self.assertFalse(app.zone_of(box(i, dx=38), new)["inside"])
+        # Cả hai vòng đều phủ điểm này, mỗi khung chỉ tính cho vùng gần nhất.
+        self.detect.side_effect = [[box(3, dx=12, dy=29)]] * 3 + [[box(4, dx=12, dy=-29)]] * 2
+        result = app.run_detection()
+        self.assertEqual((result["zone"], result["center_hits"], result["centered"]), ("zone3", 3, True))
+        self.assertFalse(app.zone_of(box(1, dy=-31), new)["inside"])
+        self.assertFalse(app.zone_of(box(7, dy=31), new)["inside"])
+
+    def test_expanded_radius_matches_live_table_and_detection(self):
+        app.config["center_radius_pct"] = 125
+        b = box(5, dx=35)
+        app.last_det[1] = dict(boxes=[b], shape=FRAME.shape, ts=time.time())
+        app.last_det[2] = dict(boxes=[])
+        live = app.live_detections({"1": {"open": 0}, "2": {"open": None}})[0]["position"]
+        self.detect.return_value = [b]
+        result = app.run_detection()
+        self.assertEqual((live["inside"], live["radius_px"]), (True, 37.5))
+        self.assertEqual((result["centered"], result["radius_px"], result["zone"]),
+                         (True, live["radius_px"], live["id"]))
+        app.config.update(roi=[0.45, 0, 0.05, 1], center_radius_pct=150)
+        self.assertEqual(app.zone_centers(FRAME.shape)[0][2], 16)
+
     def test_timeout_stop_pause_and_teaching_cancel_tracking(self):
         for cancel in (lambda: app.on_esp32_message("ERROR:Detection timeout"),
                        lambda: app.on_esp32_message("STATE:IDLE"),
@@ -144,7 +221,7 @@ class ZoneTests(unittest.TestCase):
         app.config["auto_skip_s"] = 1
         with patch.object(app.threading, "Thread") as worker:
             for pick, place in (([], [[90]*6]), ([[1]*6], []), ([[90]*6], [[90]*6]),
-                                ([[30]*5], [[90]*6]), ([[1]*5+[90]], [[90]*6])):
+                                ([[30]*5], [[90]*6]), ([[1]*4+[90, 80]], [[90]*6])):
                 app.scenarios.update(zone1_pick=pick, place_tao=place)
                 app.handle_detect(app.job_epoch)
                 self.assertEqual(app.job["stage"], "WAITING")
@@ -196,9 +273,14 @@ class ZoneTests(unittest.TestCase):
         self.assertEqual(app.live_detections(cameras), [])
 
     def test_radius_config_validation_and_save(self):
-        for pct in (0, 101, "80", None, 45):
+        for pct in (0, 9, 151, "80", True, None, 10, 45, 100, 125, 150):
             with app.app.test_request_context(json={"center_radius_pct": pct}):
                 res = app.app.make_response(app.api_config())
-                self.assertEqual(res.status_code, 200 if pct == 45 else 400)
-        self.assertEqual(app.config["center_radius_pct"], 45)
-        app._save_json.assert_called_once_with(app.CONFIG_FILE, app.config)
+                if pct in (10, 45, 100, 125, 150):
+                    self.assertEqual(res.status_code, 200)
+                    self.assertEqual(app.config["center_radius_pct"], pct)
+                    app._save_json.assert_called_once_with(app.CONFIG_FILE, app.config)
+                else:
+                    self.assertEqual(res.status_code, 400)
+                    app._save_json.assert_not_called()
+                app._save_json.reset_mock()

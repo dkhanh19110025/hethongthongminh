@@ -2,7 +2,7 @@
  * robot_teaching_web.ino  -  ESP32-S3 | Robot phan loai trai cay (tao / chanh / khong phai qua)
  *
  * Phan cung:
- *   PCA9685 (0x40)  SDA=GPIO8 SCL=GPIO9 -> CA 6 servo (Base, Shoulder, Elbow, Wrist, Tool Rotate, Gripper)
+ *   PCA9685 (0x40)  SDA=GPIO8 SCL=GPIO9 -> CA 6 servo (Base, Shoulder, Elbow, Wrist, Gripper, Tool Rotate)
  *       Moi servo cam vao KENH CH0..CH15 BAT KY; doi kenh ngay tren web (lenh SETMAP), khong can sua/nap lai Arduino.
  *   BTS7960         RPWM=GPIO2  LPWM=GPIO4   (R_EN/L_EN noi 5V)
  *   Encoder bang tai A=GPIO5  B=GPIO6  (JGB37-545, 330 xung/vong truc ra)
@@ -58,17 +58,18 @@
 // ============================== CAU HINH SERVO ==============================
 Adafruit_PWMServoDriver pwm(PCA_ADDR);
 bool pcaReady = false;
+String pcaFault;
 bool mapReady = false;
 bool servosActive = false;
-const char* SERVO_NAMES[SERVO_COUNT] = {"Base", "Shoulder", "Elbow", "Wrist", "Tool Rotate", "Gripper"};
+const char* SERVO_NAMES[SERVO_COUNT] = {"Base", "Shoulder", "Elbow", "Wrist", "Gripper", "Tool Rotate"};
 
 // Loai servo theo tung khop:
 //   [0] Base        : 35kg Digital Servo (500..2500 us)
 //   [1] Shoulder    : MG996R (tim)       (550..2400 us)
 //   [2] Elbow       : MG996R (tim)       (550..2400 us)
 //   [3] Wrist       : MG996R (tim)       (550..2400 us)
-//   [4] Tool Rotate : MG995R (vang)      (550..2400 us)
-//   [5] Gripper     : MG996R (tim)       (550..2400 us)
+//   [4] Gripper     : kenh CH4 mac dinh  (550..2400 us)
+//   [5] Tool Rotate : kenh CH5 mac dinh  (550..2400 us)
 uint8_t  pcaChannel[SERVO_COUNT] = {0, 1, 2, 3, 4, 5};      // servo i -> kenh PCA; doi bang SETMAP
 uint16_t servoMinUs[SERVO_COUNT] = {500, 550, 550, 550, 550, 550};
 uint16_t servoMaxUs[SERVO_COUNT] = {2500, 2400, 2400, 2400, 2400, 2400};
@@ -193,6 +194,8 @@ static bool writePwm(uint8_t channel, uint16_t ticks) {
   if (!pcaReady) return false;
   if (pwm.setPWM(channel, 0, ticks) == 0) return true;
   pcaReady = false;
+  mapReady = false;
+  pcaFault = "WRITE";
   cmdStop();
   errorMsg("PCA9685: loi I2C, kiem tra day va reset board");
   return false;
@@ -693,7 +696,9 @@ static void handleCommand(String cmd) {
     sendMsg(String("STATUS:state=") + ss[sysState] + ",belt=" + (belt.state == BELT_STOP ? "STOP" : "RUN") +
             ",blocked=" + (sysState != ST_IDLE ? "1" : "0") + ",sensor=" + (digitalRead(SENSOR_PIN) == SENSOR_ACTIVE ? "BLOCK" : "CLEAR") +
             ",pca=" + (pcaReady ? "OK" : "ERROR") + ",map=" + (mapReady ? "OK" : "WAIT") +
-            ",drive=" + (beltReady ? "OK" : "ERROR") + ",uptime_ms=" + millis());
+            ",drive=" + (beltReady ? "OK" : "ERROR") +
+            ",sda=" + SDA_PIN + ",scl=" + SCL_PIN + ",addr=0x" + String(PCA_ADDR, HEX) +
+            ",i2c=" + (pcaReady ? String("OK") : pcaFault) + ",uptime_ms=" + millis());
     return;
   }
 
@@ -755,13 +760,19 @@ static void linkWatchdog() {
 }
 
 // ============================== SETUP / LOOP ==============================
-static void i2cScan() {
+// Luu ket qua de STATUS van bao duoc loi khi PC ket noi sau luc khoi dong.
+static String i2cScan() {
   String found = "";
   for (uint8_t a = 0x08; a < 0x78; a++) {
     Wire.beginTransmission(a);
-    if (Wire.endTransmission() == 0) found += "0x" + String(a, HEX) + " ";
+    uint8_t result = Wire.endTransmission();
+    if (result == 5) return "TIMEOUT";
+    if (result == 0) {
+      if (found.length()) found += "+";
+      found += "0x" + String(a, HEX);
+    }
   }
-  logMsg("I2C scan: " + (found.length() ? found : String("khong thay thiet bi nao")));
+  return found.length() ? found : String("NONE");
 }
 
 void setup() {
@@ -793,10 +804,10 @@ void setup() {
     pwm.setOscillatorFrequency(27000000);
     pwm.setPWMFreq(SERVO_FREQ);
     delay(50);
-    logMsg("PCA9685 OK @0x40 (SDA=" + String(SDA_PIN) + ", SCL=" + String(SCL_PIN) + ")");
+    logMsg("PCA9685 OK @0x" + String(PCA_ADDR, HEX) + " (SDA=" + String(SDA_PIN) + ", SCL=" + String(SCL_PIN) + ")");
   } else {
-    errorMsg("PCA9685 khong tra loi @0x40 (SDA=" + String(SDA_PIN) + ", SCL=" + String(SCL_PIN) + ") - kiem tra day SDA/SCL, VCC, GND");
-    if (wireReady) i2cScan();
+    if (!pcaFault.length()) pcaFault = wireReady ? i2cScan() : String("BUS");
+    errorMsg("PCA9685 @0x" + String(PCA_ADDR, HEX) + " (SDA=" + String(SDA_PIN) + ", SCL=" + String(SCL_PIN) + ") I2C=" + pcaFault);
   }
 
   uint32_t now = millis();

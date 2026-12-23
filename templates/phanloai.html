@@ -193,40 +193,74 @@
         flex: 0 1 auto;
       }
       .live-table {
+        /* Chừa sẵn hai dòng kết quả để các nút bên dưới luôn đứng yên. */
         margin-top: 14px;
+        width: 100%;
+        height: 148px;
+        contain: inline-size;
         overflow: auto;
-        max-height: 235px;
+        scrollbar-gutter: stable;
+        overflow-anchor: none;
         border: 1px solid var(--line);
         border-radius: 12px;
       }
       .live-table table {
         border-collapse: collapse;
+        table-layout: fixed;
         width: 100%;
+        min-width: 700px;
         font-size: 0.82rem;
         text-align: left;
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
       }
       .live-table caption {
+        position: sticky;
+        top: 0;
+        left: 0;
+        background: var(--panel);
+        line-height: 20px;
         padding: 10px 12px;
         text-align: left;
         color: var(--accent-d);
         font-size: 0.92rem;
         font-weight: 700;
       }
-      .live-table th, .live-table td {
+      .live-table th,
+      .live-table td {
         padding: 7px 12px;
         border-top: 1px solid var(--line);
       }
       .live-table th {
+        position: sticky;
+        top: 40px;
         color: var(--muted);
         background: var(--panel2);
         font-weight: 600;
       }
-      .live-table .in-center { color: var(--accent-d); font-weight: 700; }
-      .live-table .off-center { color: #a04c05; }
-      .live-table .muted { color: var(--muted); }
-      .live-table td[colspan] { text-align: center; white-space: normal; }
+      .live-table th:first-child {
+        width: 28.5%;
+      }
+      .live-table th:nth-child(2) {
+        width: 12.5%;
+      }
+      .live-table td {
+        height: 36px;
+      }
+      .live-table .in-center {
+        color: var(--accent-d);
+        font-weight: 700;
+      }
+      .live-table .off-center {
+        color: #a04c05;
+      }
+      .live-table .muted {
+        color: var(--muted);
+      }
+      .live-table td[colspan] {
+        text-align: center;
+        white-space: normal;
+      }
       @media (max-width: 960px) {
         .tab-pane.on {
           grid-template-columns: 1fr;
@@ -292,7 +326,8 @@
         filter: brightness(1.1);
         transform: translateY(-1px);
       }
-      .btn:disabled {
+      .btn:disabled,
+      #servos :disabled {
         opacity: 0.45;
         cursor: not-allowed;
         transform: none;
@@ -830,6 +865,7 @@
         </div>
         <div class="chips">
           <span class="chip" id="chUart">UART: ngắt</span>
+          <span class="chip" id="chArm">Cánh tay: —</span>
           <span class="chip" id="chCam1">Cam 1: —</span>
           <span class="chip" id="chCam2">Cam 2: —</span>
           <span class="chip" id="chModel">Model: —</span>
@@ -890,17 +926,24 @@
           >
             ⏸ TẠM DỪNG cánh tay (tắt tự gắp)
           </button>
-          <button class="btn" onclick="goHome()">🏠 Về home</button>
-          <button class="btn warn" id="btnRetryPick" hidden onclick="retryPick()">
+          <button class="btn" data-arm disabled onclick="goHome()">🏠 Về home</button>
+          <button
+            class="btn warn"
+            id="btnRetryPick"
+            hidden
+            onclick="retryPick()"
+          >
             Nhận diện lại và gắp
           </button>
           <button class="btn danger" onclick="stopAll()">
             ⛔ Dừng kịch bản
           </button>
         </div>
-        <div class="live-table">
+        <div class="live-table" tabindex="0" role="region" aria-labelledby="liveTitle">
           <table>
-            <caption>Nhận diện trực tiếp</caption>
+            <caption id="liveTitle">
+              Nhận diện trực tiếp
+            </caption>
             <thead>
               <tr>
                 <th scope="col">Sản phẩm</th>
@@ -918,18 +961,10 @@
 
       <!-- THANH CHUYỂN TAB CHỨC NĂNG -->
       <nav class="main-tabs" aria-label="Chức năng điều khiển">
-        <button
-          class="main-tab on"
-          id="mtab-ops"
-          onclick="setMainTab('ops')"
-        >
+        <button class="main-tab on" id="mtab-ops" onclick="setMainTab('ops')">
           🚀 Vận hành & Logic mờ
         </button>
-        <button
-          class="main-tab"
-          id="mtab-teach"
-          onclick="setMainTab('teach')"
-        >
+        <button class="main-tab" id="mtab-teach" onclick="setMainTab('teach')">
           🎬 Cánh tay & Dạy kịch bản
         </button>
         <button class="main-tab" id="mtab-cfg" onclick="setMainTab('cfg')">
@@ -943,7 +978,9 @@
           <section class="card">
             <h2>🚚 Băng chuyền</h2>
             <div class="btn-row">
-              <button class="btn" id="btnBeltStart" onclick="belt('start')">▶ Chạy</button>
+              <button class="btn" id="btnBeltStart" onclick="belt('start')">
+                ▶ Chạy
+              </button>
               <button class="btn sec" onclick="belt('stop')">⏸ Dừng</button>
             </div>
             <label class="field" style="margin-top: 10px"
@@ -959,7 +996,9 @@
             /></label>
           </section>
           <section class="card">
-            <h2>🗂️ 3 nhóm trái cây <span class="sub">mỗi nhóm 1 thùng</span></h2>
+            <h2>
+              🗂️ 3 nhóm trái cây <span class="sub">mỗi nhóm 1 thùng</span>
+            </h2>
             <div class="bins" id="bins"></div>
             <div class="hint">
               Model nhận ra các <b>lớp chi tiết</b>; mỗi lớp được xếp vào 1
@@ -972,7 +1011,7 @@
           <section class="card">
             <h2>
               🧠 Logic mờ (Mamdani)
-              <span class="sub">quyết định GẮP / XEM LẠI / BỎ QUA</span>
+              <span class="sub" id="fuzzyMode"></span>
             </h2>
             <label
               class="btn sec"
@@ -1015,8 +1054,8 @@
           </h2>
           <div id="servos"></div>
           <div class="btn-row" style="margin-top: 12px">
-            <button class="btn" onclick="goHome()">🏠 Về vị trí ban đầu</button>
-            <button class="btn sec" onclick="saveHome()">
+            <button class="btn" data-arm disabled onclick="goHome()">🏠 Về vị trí ban đầu</button>
+            <button class="btn sec" data-arm disabled onclick="saveHome()">
               💾 Lưu vị trí này làm home
             </button>
           </div>
@@ -1038,7 +1077,7 @@
             <button class="btn" onclick="addStep()">
               ➕ Lưu vị trí hiện tại
             </button>
-            <button class="btn info" onclick="playScn()">▶ Chạy thử</button>
+            <button class="btn info" data-arm disabled onclick="playScn()">▶ Chạy thử</button>
           </div>
           <div class="btn-row" style="margin-top: 8px">
             <button class="btn sec" onclick="undoStep()">
@@ -1068,7 +1107,7 @@
               ></label>
             </div>
             <div class="btn-row" style="margin-top: 8px">
-              <button class="btn" onclick="playBoth()">
+              <button class="btn" data-arm disabled onclick="playBoth()">
                 ▶ Chạy gắp + thả liền mạch
               </button>
             </div>
@@ -1139,13 +1178,23 @@
             /></label>
           </div>
           <label class="field" style="margin-top: 10px">
-            <span>Bán kính tự gắp quanh tâm Cam 1 · <b id="centerRadiusV"></b></span>
-            <input type="range" id="centerRadius" min="10" max="100" step="1" oninput="cfgChange()" />
+            <span
+              >Bán kính tự gắp quanh tâm Cam 1 · <b id="centerRadiusV"></b
+            ></span>
+            <input
+              type="range"
+              id="centerRadius"
+              min="10"
+              max="150"
+              step="1"
+              oninput="cfgChange()"
+            />
           </label>
           <div class="hint">
-            100% là vòng lớn nhất nằm gọn trong từng vùng. Khi cảm biến dừng băng chuyền,
-            Cam 1 tự theo dõi tối đa 45 giây. Nếu tâm vật nằm trong cùng một vòng
-            ít nhất 3/5 khung hình, máy tự chọn kịch bản của vùng đó.
+            100% là vòng vừa khít một hàng. Mặc định 125% giúp nhận vật lệch
+            sang hai bên. Máy chỉ tính vùng gần nhất và cần ít nhất 3/5 khung
+            hình cùng vùng. Tạm dừng tay máy trước khi chỉnh và bấm
+            <b>Thử nhận diện</b> để kiểm tra.
           </div>
           <div class="row2" style="margin-top: 8px">
             <label class="field"
@@ -1153,7 +1202,7 @@
               ><input
                 type="range"
                 id="confR"
-                min="5"
+                min="10"
                 max="95"
                 oninput="cfgChange()"
             /></label>
@@ -1199,8 +1248,9 @@
             /></label>
           </div>
           <div class="hint" style="margin-top: 4px">
-            Bật tự động để gắp ngay khi vật đủ gần tâm. Băng chuyền chờ gắp và thả xong
-            mới chạy tiếp. Tạm dừng trước khi chỉnh vật hoặc dạy lại kịch bản.
+            Bật tự động để gắp ngay khi vật đủ gần tâm. Băng chuyền chờ gắp và
+            thả xong mới chạy tiếp. Tạm dừng trước khi chỉnh vật hoặc dạy lại
+            kịch bản.
           </div>
         </section>
         <section class="card">
@@ -1210,8 +1260,8 @@
           </h2>
           <div class="hint">
             Chọn <b>kênh (CH0–CH15)</b> trên PCA9685 mà dây của
-            <b>từng servo</b> đang cắm (cả 6 servo, kể cả Gripper). Bấm
-            <b>Thử</b> để servo đó nhúc nhích, rồi <b>Lưu kênh</b>. Bảng được
+            <b>từng servo</b> đang cắm (cả 6 servo, kể cả Gripper). Nút
+            <b>Thử</b> lưu bảng kênh và gửi lệnh di chuyển servo. Bảng được
             lưu lại và tự gửi xuống ESP32 mỗi khi kết nối hoặc khi board khởi
             động lại.
           </div>
@@ -1294,8 +1344,7 @@
         } else {
           const j = await api("/api/connect", { port: $("portSel").value });
           if (j.success) {
-            toast("Đã kết nối " + j.port);
-            setTimeout(syncPos, 1500);
+            toast("Đã mở " + j.port + ", đang kiểm tra cánh tay…");
           }
         }
         refresh();
@@ -1307,12 +1356,14 @@
           const sel = $("camSel" + slot);
           sel.replaceChildren();
           if (slot === "2") sel.add(new Option("— Tắt —", "-1"));
-          for (const cam of j.cameras) sel.add(new Option(cam.label, cam.index));
+          for (const cam of j.cameras)
+            sel.add(new Option(cam.label, cam.index));
           sel.value = j.current[slot];
         }
       }
       async function applyCameras() {
-        const v1 = $("camSel1").value, v2 = $("camSel2").value;
+        const v1 = $("camSel1").value,
+          v2 = $("camSel2").value;
         if (!v1 || !v2 || v1 === v2) {
           toast("Chọn camera chính và chọn camera phụ khác hoặc tắt", true);
           return;
@@ -1342,23 +1393,28 @@
         const rows = j.live_detections || [];
         const body = $("liveRows");
         if (!rows.length) {
-          const msg = !j.model_ready ? "Chờ nạp model"
-            : !j.config.live_detect ? "Bật Khung trực tiếp để xem sản phẩm."
-            : Object.values(j.cameras).every((c) => c.open == null) ? "Chờ tín hiệu camera"
-            : "Chưa thấy sản phẩm trong vùng quan sát";
+          const msg = !j.model_ready
+            ? "Chờ nạp model"
+            : !j.config.live_detect
+              ? "Bật Khung trực tiếp để xem sản phẩm."
+              : Object.values(j.cameras).every((c) => c.open == null)
+                ? "Chờ tín hiệu camera"
+                : "Chưa thấy sản phẩm trong vùng quan sát";
           body.innerHTML = `<tr><td colspan="6" class="muted">${msg}</td></tr>`;
           return;
         }
-        body.innerHTML = rows.map(({cat, camera, conf, position: p}) => {
-          const style = !p ? "muted" : p.inside ? "in-center" : "off-center";
-          return `<tr>
+        body.innerHTML = rows
+          .map(({ cat, camera, conf, position: p }) => {
+            const style = !p ? "muted" : p.inside ? "in-center" : "off-center";
+            return `<tr>
             <td>${catBadge(cat)}</td><td>Cam ${camera}</td>
             <td>${(conf * 100).toFixed(1)}%</td>
             <td>${p ? "Vùng " + p.index : "—"}</td>
             <td>${p ? p.distance_px + " px" : "—"}</td>
             <td class="${style}">${!p ? "Góc phụ" : p.inside ? "Gần tâm" : "Ngoài tầm"}</td>
           </tr>`;
-        }).join("");
+          })
+          .join("");
       }
 
       /* ---------- Nhóm trái cây ---------- */
@@ -1420,7 +1476,7 @@
     <div class="map-row"><span><b>${i + 1}. ${n}</b></span>
       <span style="display:flex;gap:6px;align-items:center">
         <select id="pca${i}" onchange="pcaDirty()">${chOpts(map[i])}</select>
-        <button class="btn sec sm" title="Cho servo nhúc nhích để kiểm tra" onclick="wiggle(${i})">Thử</button>
+        <button class="btn sec sm" data-arm disabled title="Cho servo nhúc nhích để kiểm tra" onclick="wiggle(${i})">Thử</button>
       </span></div>`,
           )
           .join("");
@@ -1463,16 +1519,16 @@
       async function wiggle(i) {
         // Lưu kênh đang chọn rồi cho servo nhúc nhích ±20° quanh góc hiện tại
         const r = await pushPca();
-        if (!r) return;
-        await new Promise((res) => setTimeout(res, 400));
+        if (!r?.sent) return;
         const a = angles[i];
-        await api("/api/servo", {
+        const move = await api("/api/servo", {
           id: i,
           angle: a + 20 <= 180 ? a + 20 : Math.max(0, a - 20),
         });
+        if (!move.success) return;
         await new Promise((res) => setTimeout(res, 1200));
-        await api("/api/servo", { id: i, angle: a });
-        toast(`Đã thử servo ${i + 1} trên CH${r.map[i]}`);
+        const back = await api("/api/servo", { id: i, angle: a });
+        if (back.success) toast(`Đã gửi lệnh thử servo ${i + 1} trên CH${r.map[i]}`);
       }
 
       /* ---------- Cánh tay ---------- */
@@ -1503,17 +1559,21 @@
       function nudge(i, d) {
         slide(i, Math.max(0, Math.min(180, angles[i] + d)), true);
       }
-      async function syncPos() {
+      async function syncPos(silent = false) {
+        if (S?.arm_error) {
+          if (!silent) toast(S.arm_error, true);
+          return;
+        }
         const j = await api("/api/positions");
-        if (j.success) {
+        if (j.success && !S?.arm_error) {
           j.angles.forEach((a, i) => setAngle(i, a));
-          toast("Đã đồng bộ vị trí");
+          if (!silent) toast("Đã đọc góc lệnh từ ESP32");
         }
       }
       async function goHome() {
         const j = await api("/api/home", {});
         if (j.success) {
-          toast("Về vị trí ban đầu");
+          toast("Đã gửi lệnh về vị trí ban đầu");
           setTimeout(syncPos, 2500);
         }
       }
@@ -1597,7 +1657,7 @@
               .map(
                 (s, i) => `
     <div class="step"><div class="idx">${i + 1}</div><div class="ang">${s.map((a, j) => S.servo_names[j][0] + ":" + a).join("  ")}</div>
-    <div class="ops"><button title="Đi tới vị trí" onclick="gotoStep(${i})">⌖</button><button title="Lên" onclick="moveStep(${i},-1)">↑</button><button title="Xuống" onclick="moveStep(${i},1)">↓</button><button title="Xóa" onclick="delStep(${i})">✕</button></div></div>`,
+    <div class="ops"><button title="Đi tới vị trí" ${S.arm_error ? "disabled" : ""} onclick="gotoStep(${i})">⌖</button><button title="Lên" onclick="moveStep(${i},-1)">↑</button><button title="Xuống" onclick="moveStep(${i},1)">↓</button><button title="Xóa" onclick="delStep(${i})">✕</button></div></div>`,
               )
               .join("")
           : '<div class="empty">Chưa có bước nào. Chỉnh cánh tay rồi bấm “Lưu vị trí hiện tại”.</div>';
@@ -1718,7 +1778,7 @@
         $("roiWv").textContent = $("roiW").value + "%";
         $("roiHv").textContent = $("roiH").value + "%";
         $("centerRadiusV").textContent = $("centerRadius").value + "%";
-        $("confV").textContent = (+$("confR").value / 100).toFixed(2);
+        $("confV").textContent = $("confR").value + "%";
         $("agV").textContent = $("agR").value + "%";
         $("rpV").textContent = $("rpR").value;
         $("rvV").textContent = $("rvR").value;
@@ -1747,8 +1807,9 @@
           center_radius_pct: +$("centerRadius").value,
           min_conf: +$("confR").value / 100,
           min_agree: +$("agR").value / 100,
-          r_pick: +$("rpR").value,
-          r_verify: +$("rvR").value,
+          ...($("fuzzyChk").checked
+            ? { r_pick: +$("rpR").value, r_verify: +$("rvR").value }
+            : {}),
           live_detect: $("liveChk").checked,
           merge_phases: $("mergeChk").checked,
           use_fuzzy: $("fuzzyChk").checked,
@@ -1758,11 +1819,15 @@
       async function testDetect() {
         const btn = $("btnDetect");
         btn.disabled = true;
-        btn.textContent = S?.model_ready ? "Đang nhận diện…" : "Đang nạp lại và thử…";
+        btn.textContent = S?.model_ready
+          ? "Đang nhận diện…"
+          : "Đang nạp lại và thử…";
         try {
           const j = await api("/api/test-detect", {});
           if (j.success)
-            toast(`${j.cat_label} · Vùng ${j.zone_index} · ${j.centered ? "Đạt điều kiện tâm" : "Chưa đạt điều kiện tâm"}`);
+            toast(
+              `${j.cat_label} · Vùng ${j.zone_index} · ${j.centered ? "Đạt điều kiện tâm" : "Chưa đạt điều kiện tâm"}`,
+            );
           else if (j.reason) toast(j.reason, true);
         } finally {
           btn.disabled = false;
@@ -1775,6 +1840,7 @@
       async function refresh() {
         const j = await api("/api/state");
         if (!j.servo_names) return;
+        const justReady = !j.arm_error && (!S || S.arm_error || S.port !== j.port);
         S = j;
         if (firstLoad) {
           firstLoad = false;
@@ -1806,6 +1872,15 @@
         }
         $("chUart").textContent = "UART: " + (j.connected ? j.port : "ngắt");
         $("chUart").className = "chip " + (j.connected ? "on" : "");
+        const { sda, scl } = j.board || {};
+        const pins = sda != null && scl != null ? ` · SDA ${sda} / SCL ${scl}` : "";
+        $("chArm").textContent = "Cánh tay: " +
+          (!j.connected ? "ngắt" : j.arm_error ? "chưa sẵn sàng" : "sẵn sàng") + pins;
+        $("chArm").className = "chip " + (!j.connected ? "" : j.arm_error ? "bad" : "on");
+        $("chArm").title = j.arm_error || "ESP32 đã nhận bảng kênh PCA9685";
+        for (const el of document.querySelectorAll("[data-arm], #servos button, #servos input"))
+          el.disabled = !!j.arm_error;
+        if (justReady) syncPos(true);
         for (const s of ["1", "2"]) {
           const c = j.cameras[s];
           const on = c.open != null,
@@ -1832,16 +1907,25 @@
         const waiting = j.job.stage === "WAITING";
         const tracking = j.job.stage === "TRACKING";
         pb.textContent = j.paused
-          ? (waiting ? "▶ Bật tự động và gắp khi gần tâm" : "▶ Bật tự động")
+          ? waiting
+            ? "▶ Bật tự động và gắp khi gần tâm"
+            : "▶ Bật tự động"
           : "⏸ Tạm dừng tay máy và băng chuyền";
         pb.className = "btn " + (j.paused ? "ok" : "danger");
         $("btnRetryPick").hidden = !waiting || j.paused;
-        $("btnRetryPick").disabled = !j.esp_alive;
-        $("btnBeltStart").disabled = j.job.stage !== "IDLE";
+        $("btnRetryPick").disabled = !!j.arm_error;
+        $("btnBeltStart").disabled = !!j.arm_error || j.job.stage !== "IDLE";
         $("jobBox").className = "state " + j.job.stage;
-        $("jobStage").textContent = tracking ? "ĐANG THEO DÕI" : waiting ? "ĐANG GIỮ VẬT" : j.job.stage;
-        $("jobNote").textContent = j.job.note + (waiting && j.paused
-          ? " Bật tự động khi vùng gắp đã an toàn. Tay máy có thể chạy ngay." : "");
+        $("jobStage").textContent = tracking
+          ? "ĐANG THEO DÕI"
+          : waiting
+            ? "ĐANG GIỮ VẬT"
+            : j.job.stage;
+        $("jobNote").textContent =
+          (j.connected && j.arm_error ? j.arm_error : j.job.note) +
+          (waiting && j.paused
+            ? " Bật tự động khi vùng gắp đã an toàn. Tay máy có thể chạy ngay."
+            : "");
         const r = j.last_result;
         const votes = (v) =>
           Object.entries(v || {})
@@ -1854,10 +1938,11 @@
           result.textContent = warning;
         } else if (r?.ok) {
           result.innerHTML = `Lần nhận diện cuối: ${catBadge(r.cat)} · ${(r.conf * 100).toFixed(1)}% · <b>Vùng ${r.zone_index}</b><br>
-             <strong style="color:${r.centered ? 'var(--accent-d)' : '#a04c05'}">${r.centered ? "Đạt điều kiện tâm" : "Chưa đạt điều kiện tâm"}</strong> · Trong vòng ${r.center_hits}/5 · Cách tâm ${r.distance_px} px · Bán kính ${r.radius_px} px<br>
-             <small>Cam 1: ${r.frames}/5 frame${r.cam2 ? ` · Cam 2: ${r.frames2}/5 frame` : " · Cam 2 tắt"} · phiếu: ${votes(r.votes)} (${Math.round(r.agree * 100)}% thống nhất)${r.votes_cam ? `<br>Cam 1: ${votes(r.votes_cam["1"])} · Cam 2: ${votes(r.votes_cam["2"]) || "—"}` : ""}</small>`;
+             <strong style="color:${r.centered ? "var(--accent-d)" : "#a04c05"}">${r.centered ? "Đạt điều kiện tâm" : "Chưa đạt điều kiện tâm"}</strong> · Trong vòng ${r.center_hits}/${r.sampled} · Cách tâm ${r.distance_px} px · Bán kính ${r.radius_px} px<br>
+             <small>Cam 1: ${r.frames}/${r.sampled} khung${r.cam2 ? (r.sampled2 ? ` · Cam 2: ${r.frames2}/${r.sampled2} khung` : " · Cam 2 chưa có ảnh") : " · Cam 2 tắt"} · phiếu: ${votes(r.votes)} (${Math.round(r.agree * 100)}% thống nhất)${r.votes_cam ? `<br>Cam 1: ${votes(r.votes_cam["1"])} · Cam 2: ${votes(r.votes_cam["2"]) || "—"}` : ""}</small>`;
         } else {
-          result.textContent = "Đặt tâm vật vào một trong 7 vòng trên Cam 1 rồi bấm Thử nhận diện. Thao tác thử không chạy tay máy.";
+          result.textContent =
+            "Đặt tâm vật vào một trong 7 vòng trên Cam 1 rồi bấm Thử nhận diện. Thao tác thử không chạy tay máy.";
         }
         const f = j.fuzzy;
         if (f && f.memberships) {
@@ -1869,7 +1954,7 @@
               )
               .join("");
           $("fzBox").innerHTML =
-            `<div>${f.cat ? catBadge(f.cat) + " · " : ""}conf = <b>${f.conf}</b> · e = <b>${f.e}</b> → R = <b>${f.R}</b> <span class="act ${f.action}">${f.action}</span></div>
+            `<div>${f.cat ? catBadge(f.cat) + " · " : ""}conf = <b>${f.conf}</b> · e = <b>${f.e}</b> → R = <b>${f.R}</b> ${j.config.use_fuzzy ? `<span class="act ${f.action}">${f.action}</span>` : "(tham khảo)"}</div>
       <div class="rbar"><i style="left:calc(${f.R}% - 2px)"></i></div>
       ${mu("conf", f.memberships.conf)}${mu("e", f.memberships.e)}
       <div style="margin-top:8px">Luật được kích hoạt:</div>` +
@@ -1877,9 +1962,11 @@
               .map((x) => `<div>• ${x.rule} <b>(${x.strength})</b></div>`)
               .join("") || "<div>—</div>");
         }
+        $("rpR").disabled = $("rvR").disabled = !j.config.use_fuzzy;
+        $("fuzzyMode").textContent = j.config.use_fuzzy ? "Đang quyết định gắp" : "Chỉ tham khảo";
         $("modeHint").innerHTML = j.config.use_fuzzy
           ? "Khi tâm vật nằm trong cùng một vòng ít nhất 3/5 khung hình, <b>logic mờ</b> xét tiếp điều kiện gắp."
-          : "Gắp theo <b>kết quả model</b> khi đủ độ tin cậy và tâm vật nằm trong cùng một vòng ít nhất 3/5 khung hình. Logic mờ bên dưới dùng để tham khảo.";
+          : `<b>Gắp trực tiếp</b> khi băng tải đã dừng, Cam 1 xác nhận cùng loại và vùng trong 3 khung hình, đủ độ tin cậy (${Math.round(j.config.min_conf * 100)}%) và có đủ kịch bản. Khi các phiếu khác nhau, máy xét tối đa 5 khung hình.`;
         renderBins();
         renderScn();
       }
@@ -1903,21 +1990,29 @@
       refresh();
       setInterval(refresh, 500);
     </script>
-  <script>
+    <script>
       // Thanh phải: tên người dùng, link trang quản lý (chỉ admin), đăng xuất
-      fetch("/api/me").then((r) => r.json()).then((me) => {
-        const n = document.getElementById("navr");
-        if (me.role === "admin") {
-          const a = document.createElement("a");
-          a.href = "/admin"; a.textContent = "🛠️ Trang quản lý";
-          n.append(a, " · ");
-        }
-        n.append(me.user + " · ");
-        const o = document.createElement("a");
-        o.href = "#"; o.textContent = "Đăng xuất";
-        o.onclick = async (e) => { e.preventDefault(); await fetch("/api/logout", { method: "POST" }); location = "/login"; };
-        n.append(o);
-      });
+      fetch("/api/me")
+        .then((r) => r.json())
+        .then((me) => {
+          const n = document.getElementById("navr");
+          if (me.role === "admin") {
+            const a = document.createElement("a");
+            a.href = "/admin";
+            a.textContent = "🛠️ Trang quản lý";
+            n.append(a, " · ");
+          }
+          n.append(me.user + " · ");
+          const o = document.createElement("a");
+          o.href = "#";
+          o.textContent = "Đăng xuất";
+          o.onclick = async (e) => {
+            e.preventDefault();
+            await fetch("/api/logout", { method: "POST" });
+            location = "/login";
+          };
+          n.append(o);
+        });
     </script>
   </body>
 </html>

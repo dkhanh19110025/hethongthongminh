@@ -11,10 +11,10 @@
     1.0,
     1.0
   ],
-  "center_radius_pct": 100,
+  "center_radius_pct": 125,
   "min_conf": 0.1,
-  "r_pick": 59.0,
-  "r_verify": 40.0,
+  "r_pick": 33.0,
+  "r_verify": 21.0,
   "min_agree": 0.5,
   "live_detect": true,
   "settle_s": 0.6,

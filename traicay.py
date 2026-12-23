@@ -44,7 +44,8 @@ SERVER_HOST = "0.0.0.0"
 SERVER_PORT = 5000
 DEFAULT_BAUD = 115200
 
-SERVO_NAMES = ["Base", "Shoulder", "Elbow", "Wrist", "Tool Rotate", "Gripper"]
+SERVO_NAMES = ["Base", "Shoulder", "Elbow", "Wrist", "Gripper", "Tool Rotate"]
+GRIPPER_INDEX = SERVO_NAMES.index("Gripper")
 SERVO_COUNT = 6
 MAX_STEPS = 30
 MAX_RUN_PAYLOAD = 740          # firmware ESP32 moi doc duoc lenh toi 767 ky tu (bo dem 768), chua du phong cho "RUN:"
@@ -94,6 +95,8 @@ ZONE_FIRST, ZONE_LAST = 1, 7
 ZONE_ROWS = ZONE_LAST - ZONE_FIRST + 1
 ZONE_IDS = [f"zone{i}" for i in range(ZONE_FIRST, ZONE_LAST + 1)]
 MIN_CENTER_HITS = 3
+YOLO_MIN_CONF = 0.10
+MAX_CENTER_RADIUS_PCT = 150
 TRACK_TIMEOUT_S = 45.0  # cùng thời gian chờ DETECT của ESP32
 
 CAM_SLOTS = (1, 2)   # Camera 1: chinh (vung gap + phan loai). Camera 2: phu (ho tro phan loai).
@@ -101,8 +104,8 @@ CAM_SLOTS = (1, 2)   # Camera 1: chinh (vung gap + phan loai). Camera 2: phu (ho
 DEFAULT_CONFIG = {
     "roi": [0.09, 0.177, 0.86, 0.756],   # ROI camera 1: x, y, w, h (ti le 0..1) - chia thanh vung 1..7
     "roi2": [0.0, 0.0, 1.0, 1.0],      # ROI camera 2
-    "center_radius_pct": 100,          # % bán kính vòng tròn lớn nhất nằm trong từng vùng Cam 1
-    "min_conf": 0.25,                  # cong an toan: conf thap hon muc nay thi khong xet mo
+    "center_radius_pct": 125,          # 100% là vòng nội tiếp một hàng của Cam 1
+    "min_conf": YOLO_MIN_CONF,         # Mặc định nhận mọi kết quả vượt ngưỡng của model.
     "r_pick": 70.0,                    # R >= r_pick   -> PICK
     "r_verify": 40.0,                  # R >= r_verify -> VERIFY (nho hon -> REJECT)
     "min_agree": 0.5,                  # ti le phieu toi thieu de 2 camera "thong nhat" mot nhom
@@ -113,7 +116,7 @@ DEFAULT_CONFIG = {
     "camera": 0,                       # chi so camera 1
     "camera2": -1,                     # chi so camera 2 (-1 = tat)
     "class_map": {},                   # lop model -> nhom rac (chinh tren web)
-    # Servo 1..6 (Base, Shoulder, Elbow, Wrist, Tool Rotate, Gripper) -> kenh PCA9685 0..15, chinh tren web.
+    # Servo 1..6 -> kênh PCA9685. Kẹp ở servo 5, mặc định CH4.
     "pca_map": [0, 1, 2, 3, 4, 5],
 }
 
@@ -141,6 +144,7 @@ def _save_json(path: str, data) -> None:
 
 
 config.update(_load_json(CONFIG_FILE, {}))
+config["min_conf"] = max(YOLO_MIN_CONF, float(config["min_conf"]))
 for _k in ("gripper", "pulse_us", "auto_skip_s", "detect_attempts"):
     config.pop(_k, None)
 if not isinstance(config.get("class_map"), dict):
@@ -197,8 +201,8 @@ def pick_and_place(zone, cat):
         valid, _, checked = validate_steps(steps)
         if not valid or checked != steps:
             return None, None, f"Kịch bản {name} chưa hợp lệ."
-    if all(step[-1] == pick[0][-1] for step in pick + place):
-        return None, None, "Gắp và thả chưa có động tác đóng/mở kẹp (servo 6)."
+    if all(step[GRIPPER_INDEX] == pick[0][GRIPPER_INDEX] for step in pick + place):
+        return None, None, f"Gắp và thả chưa có động tác đóng/mở kẹp (servo {GRIPPER_INDEX + 1})."
     return pick, place, ""
 
 
@@ -440,6 +444,10 @@ class SerialConnection:
         self.rx_queue: "queue.Queue[str]" = queue.Queue(maxsize=300)
         self.callbacks = []
         self.last_error = ""
+        # Trạng thái phần cứng thuộc về từng kết nối, độc lập với STOP và tạm dừng.
+        self.board = {}
+        self.map_ack = threading.Event()
+        self.map_reply = ""
 
     def connect(self) -> bool:
         try:
@@ -526,6 +534,7 @@ serial_conn: Optional[SerialConnection] = None
 last_pong = 0.0                      # thoi diem gan nhat ESP32 tra loi PING
 HEARTBEAT_S = 2.0                    # gui PING moi 2 giay; firmware dung bang tai neu mat > 6 giay
 serial_lock = threading.Lock()
+pca_map_lock = threading.Lock()
 logs = deque(maxlen=250)
 
 
@@ -551,9 +560,10 @@ def valid_pca_map(m: Any) -> bool:
             and len(set(m)) == SERVO_COUNT)               # 2 servo khong duoc chung 1 kenh
 
 
-def send_pca_map() -> bool:
+def send_pca_map(m=None) -> bool:
     """Gui bang servo -> kenh PCA xuong ESP32 (firmware mat bang nay khi khoi dong lai)."""
-    m = config.get("pca_map")
+    if m is None:
+        m = config.get("pca_map")
     if not valid_pca_map(m):
         m = DEFAULT_CONFIG["pca_map"]
     return send_to_esp32("SETMAP:" + ",".join(str(c) for c in m))
@@ -787,7 +797,7 @@ def run_yolo(frame, slot: int) -> List[Dict[str, Any]]:
     if model is None:
         return []
     with inference_lock:
-        res = model.predict(frame, conf=0.10, iou=0.45, verbose=False)[0]
+        res = model.predict(frame, conf=YOLO_MIN_CONF, iou=0.45, verbose=False)[0]
     h, w = frame.shape[:2]
     rx, ry, rw, rh = roi_px(frame.shape, slot)
     boxes = []
@@ -813,7 +823,8 @@ def zone_centers(frame_shape):
     x, y, w, h = roi_px(frame_shape, 1)
     step = h / ZONE_ROWS
     half = min(w, step) / 2
-    radius = half * config["center_radius_pct"] / 100
+    # Nới vòng theo chiều ngang nhưng không vượt ROI hoặc dịch các tâm đã dạy.
+    radius = min(w / 2, half * config["center_radius_pct"] / 100)
     return [(x + w / 2, y + (i + 0.5) * step, radius, half) for i in range(ZONE_ROWS)]
 
 
@@ -823,6 +834,7 @@ def box_center(box):
 
 def zone_of(box, centers) -> Dict[str, Any]:
     cx, cy = box_center(box)
+    # Khi các vòng giao nhau, chỉ tính một phiếu cho tâm gần nhất.
     row = min(range(ZONE_ROWS), key=lambda i: abs(cy - centers[i][1]))
     x, y, radius, half = centers[row]
     distance = math.hypot(cx - x, cy - y)
@@ -838,7 +850,20 @@ def primary_sample(boxes, centers):
     return max(candidates, key=lambda b: (b["position"]["inside"], b["conf"]))
 
 
-def run_detection(timeout_s: float = 3.5, want: int = 5) -> Dict[str, Any]:
+def can_pick_early(samples):
+    """Chỉ rút ngắn lượt lấy mẫu khi các ảnh đã thấy đều nhất quán."""
+    primary = samples.get(1, [])
+    if len(primary) < MIN_CENTER_HITS:
+        return False
+    zone = primary[0]["position"]["id"]
+    cat = primary[0]["cat"]
+    if not all(b["position"]["inside"] and b["position"]["id"] == zone for b in primary):
+        return False
+    return all(b["cat"] == cat and b["conf"] >= config["min_conf"]
+               for b in primary + samples.get(2, []))
+
+
+def run_detection(timeout_s: float = 3.5, want: int = 5, *, early_pick: bool = False) -> Dict[str, Any]:
     """
     Lay ~5 frame tu MOI camera dang bat.
       - Camera 1 (chinh): bat buoc thay vat >= 3/5 frame -> tinh vung gap + e.
@@ -869,6 +894,8 @@ def run_detection(timeout_s: float = 3.5, want: int = 5) -> Dict[str, Any]:
             boxes = run_yolo(frame, s)
             if boxes:
                 samples[s].append(primary_sample(boxes, centers) if s == 1 else boxes[0])
+        if early_pick and can_pick_early(samples):
+            break
         if not progressed:
             time.sleep(0.04)
 
@@ -915,6 +942,7 @@ def run_detection(timeout_s: float = 3.5, want: int = 5) -> Dict[str, Any]:
             "distance_px": round(float(np.median([p["distance_px"] for p in positions])), 1),
             "e": round(float(np.median([p["e"] for p in positions])), 3),
             "frames": len(s1), "frames2": len(s2), "cam2": 2 in active,
+            "sampled": seen[1], "sampled2": seen.get(2, 0),
             "votes": dict(votes), "votes_cam": votes_cam, "agree": round(agree, 2)}
 
 
@@ -971,14 +999,24 @@ def draw_overlay(frame, slot: int):
         centers = zone_centers(frame.shape)
         active = {p["id"] for p in (zone_of(b, centers) for b in boxes) if p["inside"]}
         for i in range(1, ZONE_ROWS):
-            y = ry + int(rh * i / ZONE_ROWS)
+            y = ry + round(rh * i / ZONE_ROWS)
             cv2.line(frame, (rx, y), (rx + rw, y), (80, 220, 120), 1)
-        for i, (x, y, radius, _) in enumerate(centers):
-            point = (round(x), round(y))
+        for i, (x, y, radius, half) in enumerate(centers):
+            # Chỉ vẽ phần vòng thuộc hàng này, khớp với cách chọn vùng trong zone_of.
+            top = ry + round(rh * i / ZONE_ROWS)
+            bottom = ry + round(rh * (i + 1) / ZONE_ROWS)
+            if bottom <= top:
+                continue
+            strip = frame[top:bottom, rx:rx + rw]
+            local = (round(x) - rx, round(y) - top)
             color = (60, 255, 90) if ZONE_IDS[i] in active else (0, 200, 255)
-            cv2.circle(frame, point, round(radius), (25, 45, 45), 3, cv2.LINE_AA)
-            cv2.circle(frame, point, round(radius), color, 2, cv2.LINE_AA)
-            cv2.drawMarker(frame, point, color, cv2.MARKER_CROSS, 11, 2)
+            cv2.circle(strip, local, round(radius), (25, 45, 45), 3, cv2.LINE_AA)
+            cv2.circle(strip, local, round(radius), color, 2, cv2.LINE_AA)
+            if radius > half:
+                dx = round(math.sqrt(radius * radius - half * half))
+                for edge in (0, bottom - top - 1):
+                    cv2.line(strip, (local[0] - dx, edge), (local[0] + dx, edge), color, 1, cv2.LINE_AA)
+            cv2.drawMarker(frame, (round(x), round(y)), color, cv2.MARKER_CROSS, 11, 2)
             cv2.putText(frame, str(ZONE_FIRST + i), (rx + 4, round(y) + 5), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2)
     cv2.putText(frame, f"CAM {slot}", (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
     for b in boxes:
@@ -1012,6 +1050,7 @@ def set_job(stage: str, note: str = "", **kw):
             job_epoch += 1
         job["stage"] = stage
         job["note"] = note
+        job.pop("map_pending", None)
         for k, v in kw.items():
             job[k] = v
     if note:
@@ -1059,6 +1098,33 @@ def wait_job(note: str) -> None:
 def esp_connected():
     conn = serial_conn
     return bool(conn and conn.is_open and time.time() - last_pong < 3 * HEARTBEAT_S)
+
+
+def board_arm_error(board):
+    if board.get("pca") == "ERROR":
+        pins = (f" (SDA GPIO{board['sda']}, SCL GPIO{board['scl']})"
+                if "sda" in board and "scl" in board else "")
+        detail = board.get("i2c", "")
+        reason = {"NONE": "Không tìm thấy thiết bị I2C.", "BUS": "Không mở được bus I2C.",
+                  "TIMEOUT": "Hết thời gian chờ I2C.", "WRITE": "Ghi xung servo thất bại."}.get(detail)
+        if detail.startswith("0x"):
+            reason = "Địa chỉ quét được: " + detail.replace("+", ", ") + "."
+        return (f"Lỗi I2C với PCA9685 tại {board.get('addr', '0x40')}{pins}. "
+                + (reason + " " if reason else "")
+                + "Kiểm tra chân SDA/SCL, VCC và GND rồi reset ESP32.")
+    if board.get("pca") != "OK":
+        return "Đang chờ ESP32 báo trạng thái PCA9685."
+    if board.get("map") != "OK":
+        return "ESP32 chưa nhận bảng kênh servo. Kiểm tra rồi lưu lại kênh PCA9685."
+    return ""
+
+
+def arm_error():
+    if not serial_conn or not serial_conn.is_open:
+        return "UART chưa kết nối"
+    if not esp_connected():
+        return "ESP32 chưa phản hồi PING."
+    return board_arm_error(serial_conn.board)
 
 
 def start_detection():
@@ -1114,7 +1180,8 @@ def handle_detect(epoch: int):
         for attempt in range(1 + FUZZY_VERIFY_RETRIES):
             if epoch != job_epoch or arm_paused:
                 return
-            r = run_detection()
+            direct = not config["use_fuzzy"]
+            r = run_detection(early_pick=direct)
             with job_lock:
                 if epoch != job_epoch or r is None:
                     return
@@ -1131,14 +1198,15 @@ def handle_detect(epoch: int):
                     score_detection(r, attempt + 1)
                     track_position()
                     return
-                if r["conf"] < float(config.get("min_conf", 0.20)):
+                if r["conf"] < config["min_conf"]:
                     track_position()
                     return
             fz = score_detection(r, attempt + 1)
+            if direct:
+                ev_id = None
+                break
             ev_id = log_fuzzy(r["cat"], r["cls"], r["zone"], fz)
             add_log("FUZZY", f'{label}: conf={fz["conf"]} e={fz["e"]} -> R={fz["R"]} => {fz["action"]} (lần {attempt + 1})')
-            if not config.get("use_fuzzy", False):
-                break
             if fz["action"] != "VERIFY":
                 break
             with job_lock:
@@ -1147,11 +1215,25 @@ def handle_detect(epoch: int):
                 set_job("VERIFY", f"Fuzzy VERIFY (R={fz['R']}): giữ băng tải, nhận diện lại...",
                         cat=r["cat"], cls=r["cls"], zone=r["zone"])
         with job_lock:
-            if epoch == job_epoch and not arm_paused:
-                if not esp_connected():
-                    wait_job("Chưa xác nhận được kết nối ESP32.")
-                else:
-                    dispatch_pick(r, fz, ev_id)
+            if epoch != job_epoch or arm_paused:
+                return
+            if direct != (not config["use_fuzzy"]):
+                track_position()
+                return
+            problem = arm_error()
+            if problem:
+                wait_job(problem)
+                return
+            dispatch_pick(r, fz, ev_id)
+            sent = job["stage"] in ("RUN_ALL", "PHASE1")
+        if direct:
+            # Không để kết nối cơ sở dữ liệu làm chậm lệnh gắp hoặc cản nút Dừng.
+            action = "PICK" if sent else "WAIT"
+            add_log("MODEL", f'{label} · {r["zone"]} · {r["conf"]:.1%} → {action}')
+            ev_id = log_fuzzy(r["cat"], r["cls"], r["zone"], dict(fz, action=action))
+            with job_lock:
+                if sent and epoch == job_epoch:
+                    job["event_id"] = ev_id
     except Exception as e:
         with job_lock:
             if epoch == job_epoch:
@@ -1214,24 +1296,57 @@ def heartbeat_thread():
             conn.send("PING")
 
 
-def on_esp32_message(line: str):
+def on_esp32_message(line: str, conn=None):
     global last_pong
+    if conn is None:
+        conn = serial_conn
+    elif conn is not serial_conn:
+        return  # Bỏ qua dữ liệu đến muộn từ cổng đã ngắt.
     if line == "PONG":                  # nhip tim: khong ghi log cho do day
         last_pong = time.time()
         return
     if not (line.startswith("LOG:") or line.startswith("STEP:")):
         add_log("RX", line)
     if line == "READY":                 # board vua khoi dong -> dat lai kenh PCA da luu
+        if conn:
+            # Firmware cũ chỉ in chân trên dòng báo lỗi trước READY.
+            conn.board = {k: conn.board[k] for k in ("sda", "scl") if k in conn.board}
+            last_pong = 0.0
         reset_job("ESP32 vừa khởi động, băng tải dừng")
         send_servo_setup()
     elif line.startswith("STATUS:"):
+        board = dict(item.split("=", 1) for item in line[7:].split(",") if "=" in item)
         with job_lock:
-            if "pca=ERROR" in line or "drive=ERROR" in line or "map=WAIT" in line:
-                set_job("ERROR", "Kiểm tra PCA9685, bảng kênh và bộ điều khiển băng tải. " + line)
-            elif job["stage"] == "IDLE" and "state=DETECTING," in line and "belt=STOP," in line:
+            if conn:
+                for key in ("sda", "scl"):
+                    if key in conn.board and board.get("pca") == "ERROR":
+                        board.setdefault(key, conn.board[key])
+                conn.board = board
+            problem = board_arm_error(board)
+            if problem:
+                set_job("ERROR", problem, map_pending=board.get("pca") == "OK")
+            elif board.get("drive") == "ERROR":
+                set_job("ERROR", "Lỗi bộ điều khiển băng tải. Kiểm tra PWM và encoder.")
+            elif job["stage"] == "IDLE" and board.get("state") == "DETECTING" and board.get("belt") == "STOP":
                 wait_job("ESP32 đang giữ vật từ lần trước. Kiểm tra vùng gắp trước khi tiếp tục.")
             elif job["stage"] == "IDLE":
                 reset_job("ESP32 đã nhận cấu hình")
+    elif line.startswith(("MAP_SET:", "ERROR:SETMAP", "ERROR:PCA9685")):
+        with job_lock:
+            if not conn:
+                return
+            if line.startswith("ERROR:PCA9685"):
+                pins = re.search(r"SDA=(\d+),\s*SCL=(\d+)", line)
+                if pins:
+                    conn.board.update(sda=pins[1], scl=pins[2])
+                conn.board.update(pca="ERROR", map="WAIT")
+                if "loi I2C" in line:
+                    conn.board["i2c"] = "WRITE"
+                set_job("ERROR", board_arm_error(conn.board))
+            elif line.startswith("ERROR:SETMAP"):
+                conn.board["map"] = "WAIT"
+            conn.map_reply = line
+            conn.map_ack.set()
     elif line == "STATE:IDLE":
         # DETECT co the vo hang doi UART ngay truoc khi nguoi dung bam STOP.
         with job_lock:
@@ -1253,7 +1368,7 @@ def on_esp32_message(line: str):
                 wait_job("ESP32 báo quá thời gian nhận diện. Kiểm tra vật rồi thử lại.")
     elif line == "STATE:LINK_LOST":
         set_job("ERROR", "Mất kết nối ESP32, băng tải đã dừng. Kiểm tra tay máy trước khi chạy lại.")
-    elif line.startswith(("ERROR:PCA9685", "ERROR:Belt STALL", "ERROR:Encoder", "ERROR:RUN:", "ERROR:BELT: kiem tra")):
+    elif line.startswith(("ERROR:Belt STALL", "ERROR:Encoder", "ERROR:RUN:", "ERROR:BELT: kiem tra")):
         set_job("ERROR", line[6:])
 
 
@@ -1530,13 +1645,16 @@ def api_state():
     with job_lock:
         j = dict(job)
         j.pop("place_payload", None)
+        conn = serial_conn
+        problem = arm_error()
+        board = dict(conn.board) if conn else {}
     with _scn_lock:
         counts = {k: len(v) for k, v in scenarios.items()}
-    conn = serial_conn
     cameras = {str(s): cams[s].status() for s in CAM_SLOTS}
     return jsonify({
         "connected": bool(conn and conn.is_open),
         "esp_alive": esp_connected(),
+        "arm_error": problem, "board": board,
         "port": conn.port if conn else None,
         "cameras": cameras, "live_detections": live_detections(cameras),
         "model_ready": model is not None, "model_error": model_error,
@@ -1570,7 +1688,7 @@ def api_connect():
             serial_conn.send("STOP")
             serial_conn.disconnect()
         conn = SerialConnection(port, int(d.get("baud", DEFAULT_BAUD)))
-        conn.callbacks.append(on_esp32_message)
+        conn.callbacks.append(lambda line: on_esp32_message(line, conn))
         if not conn.connect():
             serial_conn = None
             add_log("SYS", conn.last_error)
@@ -1640,9 +1758,17 @@ def api_servo():
         return fail("Thiếu id/angle")
     if not (0 <= sid < SERVO_COUNT and 0 <= ang <= 180):
         return fail("Ngoài phạm vi")
-    pause_for_teaching()
     # Giao dien dung id 0..5, firmware ESP32 dung id 1..6 -> +1
-    return ok() if send_to_esp32(f"SERVO:{sid + 1}:{ang}") else fail("UART chưa kết nối", 503)
+    return teach_motion(f"SERVO:{sid + 1}:{ang}")
+
+
+def teach_motion(cmd):
+    with job_lock:
+        problem = arm_error()
+        if problem:
+            return fail(problem, 503)
+        pause_for_teaching()
+        return ok() if send_to_esp32(cmd) else fail("Gửi UART thất bại", 503)
 
 
 @app.route("/api/pca-map", methods=["POST"])
@@ -1657,9 +1783,31 @@ def api_pca_map():
         return fail(f"Cần {SERVO_COUNT} kênh, mỗi kênh từ 0 đến {PCA_CHANNELS - 1}")
     if len(set(m)) != SERVO_COUNT:
         return fail("Hai servo không được dùng chung một kênh")
-    config["pca_map"] = m
-    _save_json(CONFIG_FILE, config)
-    sent = send_pca_map()
+    with pca_map_lock:
+        conn = serial_conn
+        sent = bool(conn and conn.is_open)
+        if sent:
+            # Không thử servo trên bảng kênh cũ nếu ESP32 từ chối SETMAP.
+            with job_lock:
+                if conn is not serial_conn or not esp_connected():
+                    return fail("ESP32 chưa phản hồi.", 503)
+                if conn.board.get("pca") != "OK":
+                    return fail(board_arm_error(conn.board), 503)
+                conn.board["map"] = "WAIT"
+                conn.map_ack.clear()
+                if not send_pca_map(m):
+                    return fail("Gửi bảng kênh thất bại.", 503)
+            if not conn.map_ack.wait(1.5):
+                return fail("ESP32 chưa xác nhận bảng kênh.", 504)
+            with job_lock:
+                if (conn is not serial_conn or not esp_connected() or conn.board.get("pca") != "OK"
+                        or conn.map_reply != "MAP_SET:" + ",".join(map(str, m))):
+                    return fail("ESP32 chưa nhận đúng bảng kênh. Kiểm tra tay máy và thử lại.", 409)
+                conn.board["map"] = "OK"
+                if job.get("map_pending") and conn.board.get("drive") == "OK":
+                    reset_job("ESP32 đã nhận bảng kênh servo")
+        config["pca_map"] = m
+        _save_json(CONFIG_FILE, config)
     add_log("SYS", "Kênh PCA: " + ", ".join(f"{SERVO_NAMES[i]}→CH{c}" for i, c in enumerate(m)))
     return ok(map=m, sent=sent)
 
@@ -1673,8 +1821,7 @@ def api_positions():
 @app.route("/api/home", methods=["POST"])
 def api_home():
     """Ve vi tri ban dau (HOME)."""
-    pause_for_teaching()
-    return ok() if send_to_esp32("HOME") else fail("UART chưa kết nối", 503)
+    return teach_motion("HOME")
 
 
 @app.route("/api/home/save", methods=["POST"])
@@ -1710,8 +1857,13 @@ def api_retry_pick():
 def manual_run(cmd, **result):
     """Không để lệnh chạy thử đưa ESP32 ra khỏi trạng thái đang giữ vật."""
     with job_lock:
+        if job["stage"] == "ERROR":
+            return fail(job["note"], 409)
         if job["stage"] != "IDLE":
             return fail("Đang xử lý vật. Không thể chạy băng chuyền hoặc chạy thử kịch bản.", 409)
+        problem = arm_error()
+        if problem:
+            return fail(problem, 503)
         return ok(**result) if send_to_esp32(cmd) else fail("UART chưa kết nối", 503)
 
 
@@ -1833,8 +1985,8 @@ def api_config():
     d = request.get_json(silent=True) or {}
     if "center_radius_pct" in d:
         pct = d["center_radius_pct"]
-        if type(pct) is not int or not 10 <= pct <= 100:
-            return fail("Bán kính vòng tâm phải từ 10% đến 100%")
+        if type(pct) is not int or not 10 <= pct <= MAX_CENTER_RADIUS_PCT:
+            return fail(f"Bán kính vòng tâm phải từ 10% đến {MAX_CENTER_RADIUS_PCT}%")
     for key in ("roi", "roi2"):
         if key in d:
             try:
@@ -1842,7 +1994,7 @@ def api_config():
             except Exception:
                 return fail("ROI không hợp lệ / vượt khung hình")
     if "min_conf" in d:
-        config["min_conf"] = max(0.05, min(0.99, float(d["min_conf"])))
+        config["min_conf"] = max(YOLO_MIN_CONF, min(0.99, float(d["min_conf"])))
     if "min_agree" in d:
         config["min_agree"] = max(0.34, min(1.0, float(d["min_agree"])))
     if "r_pick" in d or "r_verify" in d:

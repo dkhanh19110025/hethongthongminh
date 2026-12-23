@@ -54,14 +54,36 @@
         display: grid;
         place-items: center;
         padding: 24px 18px;
-        font-family: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        font-family:
+          "Be Vietnam Pro",
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          Roboto,
+          sans-serif;
         color: var(--text);
         background-color: var(--bg);
         background-image:
-          radial-gradient(760px 520px at 8% 6%, rgba(167, 243, 208, 0.72), transparent 68%),
-          radial-gradient(680px 500px at 94% 12%, rgba(254, 215, 170, 0.55), transparent 68%),
-          radial-gradient(660px 480px at 88% 95%, rgba(186, 230, 253, 0.5), transparent 70%),
-          radial-gradient(560px 420px at 12% 92%, rgba(254, 240, 138, 0.45), transparent 68%);
+          radial-gradient(
+            760px 520px at 8% 6%,
+            rgba(167, 243, 208, 0.72),
+            transparent 68%
+          ),
+          radial-gradient(
+            680px 500px at 94% 12%,
+            rgba(254, 215, 170, 0.55),
+            transparent 68%
+          ),
+          radial-gradient(
+            660px 480px at 88% 95%,
+            rgba(186, 230, 253, 0.5),
+            transparent 70%
+          ),
+          radial-gradient(
+            560px 420px at 12% 92%,
+            rgba(254, 240, 138, 0.45),
+            transparent 68%
+          );
         position: relative;
         overflow-x: hidden;
       }
@@ -71,10 +93,21 @@
         position: fixed;
         inset: 0;
         pointer-events: none;
-        background-image: radial-gradient(rgba(16, 185, 129, 0.12) 1px, transparent 1px);
+        background-image: radial-gradient(
+          rgba(16, 185, 129, 0.12) 1px,
+          transparent 1px
+        );
         background-size: 28px 28px;
-        mask-image: radial-gradient(circle at center, rgba(0, 0, 0, 0.65), transparent 85%);
-        -webkit-mask-image: radial-gradient(circle at center, rgba(0, 0, 0, 0.65), transparent 85%);
+        mask-image: radial-gradient(
+          circle at center,
+          rgba(0, 0, 0, 0.65),
+          transparent 85%
+        );
+        -webkit-mask-image: radial-gradient(
+          circle at center,
+          rgba(0, 0, 0, 0.65),
+          transparent 85%
+        );
       }
 
       .shell {
@@ -119,7 +152,12 @@
         flex-direction: column;
         justify-content: space-between;
         gap: 28px;
-        background: linear-gradient(155deg, #ecfdf5 0%, #dcfce7 46%, #fef9c3 100%);
+        background: linear-gradient(
+          155deg,
+          #ecfdf5 0%,
+          #dcfce7 46%,
+          #fef9c3 100%
+        );
         border-right: 1px solid rgba(16, 185, 129, 0.12);
         overflow: hidden;
       }
@@ -137,7 +175,11 @@
         height: 260px;
         top: -90px;
         right: -80px;
-        background: radial-gradient(circle, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0));
+        background: radial-gradient(
+          circle,
+          rgba(255, 255, 255, 0.78),
+          rgba(255, 255, 255, 0)
+        );
       }
 
       .showcase::after {
@@ -145,7 +187,11 @@
         height: 240px;
         bottom: -95px;
         left: -70px;
-        background: radial-gradient(circle, rgba(52, 211, 153, 0.28), rgba(52, 211, 153, 0));
+        background: radial-gradient(
+          circle,
+          rgba(52, 211, 153, 0.28),
+          rgba(52, 211, 153, 0)
+        );
       }
 
       .showcase-top {
@@ -187,7 +233,12 @@
       }
 
       .hero-title span {
-        background: linear-gradient(120deg, #059669 0%, #10b981 55%, #f59e0b 100%);
+        background: linear-gradient(
+          120deg,
+          #059669 0%,
+          #10b981 55%,
+          #f59e0b 100%
+        );
         -webkit-background-clip: text;
         background-clip: text;
         color: transparent;
@@ -251,7 +302,9 @@
         background: #ffffff;
         border: 1px solid rgba(16, 185, 129, 0.12);
         box-shadow: 0 3px 10px rgba(16, 76, 52, 0.04);
-        transition: transform 0.2s ease, box-shadow 0.2s ease;
+        transition:
+          transform 0.2s ease,
+          box-shadow 0.2s ease;
       }
 
       .fruit-tile:hover {
@@ -350,7 +403,12 @@
         display: grid;
         place-items: center;
         border-radius: 15px;
-        background: linear-gradient(135deg, #10b981 0%, #34d399 55%, #fbbf24 100%);
+        background: linear-gradient(
+          135deg,
+          #10b981 0%,
+          #34d399 55%,
+          #fbbf24 100%
+        );
         color: #ffffff;
         box-shadow: 0 10px 22px -8px rgba(16, 185, 129, 0.55);
       }
@@ -397,7 +455,11 @@
         font-weight: 600;
         font-size: 14px;
         cursor: pointer;
-        transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+        transition:
+          background 0.2s ease,
+          color 0.2s ease,
+          box-shadow 0.2s ease,
+          border-color 0.2s ease;
       }
 
       .tab:hover {
@@ -491,7 +553,10 @@
         border-radius: 13px;
         font: inherit;
         font-size: 15px;
-        transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+        transition:
+          border-color 0.18s ease,
+          box-shadow 0.18s ease,
+          background 0.18s ease;
       }
 
       .has-lead input {
@@ -535,7 +600,9 @@
         background: transparent;
         color: #7c9688;
         cursor: pointer;
-        transition: color 0.18s ease, background 0.18s ease;
+        transition:
+          color 0.18s ease,
+          background 0.18s ease;
       }
 
       .eye:hover {
@@ -596,7 +663,11 @@
         letter-spacing: 0.01em;
         cursor: pointer;
         box-shadow: 0 12px 24px -8px rgba(5, 150, 105, 0.48);
-        transition: transform 0.14s ease, filter 0.18s ease, box-shadow 0.2s ease, opacity 0.18s ease;
+        transition:
+          transform 0.14s ease,
+          filter 0.18s ease,
+          box-shadow 0.2s ease,
+          opacity 0.18s ease;
       }
 
       .btn:hover:not([disabled]) {
@@ -706,7 +777,9 @@
         font-weight: 600;
         cursor: pointer;
         border-radius: 9px;
-        transition: background 0.16s ease, color 0.16s ease;
+        transition:
+          background 0.16s ease,
+          color 0.16s ease;
       }
 
       .shell[data-mode="admin"] .link {
@@ -771,7 +844,8 @@
             <span>thông minh</span> &amp; tự động
           </h2>
           <p class="hero-desc">
-            Kết nối camera nhận diện YOLO, điều khiển cánh tay robot mượt mà và theo dõi thống kê phân loại trực quan.
+            Kết nối camera nhận diện YOLO, điều khiển cánh tay robot mượt mà và
+            theo dõi thống kê phân loại trực quan.
           </p>
         </div>
 
@@ -783,8 +857,17 @@
           <div class="fruit-grid">
             <div class="fruit-tile">
               <div class="fruit-icon tao">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 7.5c-2.6-1.8-7-1-7 4.5 0 4.5 2.7 8 5.2 8 1 0 1.4-.4 1.8-.4s.8.4 1.8.4c2.5 0 5.2-3.5 5.2-8 0-5.5-4.4-6.3-7-4.5z" />
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path
+                    d="M12 7.5c-2.6-1.8-7-1-7 4.5 0 4.5 2.7 8 5.2 8 1 0 1.4-.4 1.8-.4s.8.4 1.8.4c2.5 0 5.2-3.5 5.2-8 0-5.5-4.4-6.3-7-4.5z"
+                  />
                   <path d="M12 7.5c0-2 1-3.5 2.8-4.5" />
                 </svg>
               </div>
@@ -796,8 +879,17 @@
 
             <div class="fruit-tile">
               <div class="fruit-icon chanh">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M18.5 5.5c2 2 1.5 6.8-2.2 10.5s-8.5 4.2-10.5 2.2-1.5-6.8 2.2-10.5 8.5-4.2 10.5-2.2z" />
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path
+                    d="M18.5 5.5c2 2 1.5 6.8-2.2 10.5s-8.5 4.2-10.5 2.2-1.5-6.8 2.2-10.5 8.5-4.2 10.5-2.2z"
+                  />
                   <path d="M18.5 5.5l1.5-1.5" />
                   <path d="M5.8 18.2L4.3 19.7" />
                 </svg>
@@ -810,7 +902,14 @@
 
             <div class="fruit-tile">
               <div class="fruit-icon khac">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
                   <rect x="4" y="4" width="16" height="16" rx="4" />
                   <path d="M9 9l6 6M15 9l-6 6" />
                 </svg>
@@ -825,11 +924,29 @@
 
         <div class="showcase-foot">
           <span class="foot-item">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5" /></svg>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M20 6L9 17l-5-5" />
+            </svg>
             Điều khiển thời gian thực
           </span>
           <span class="foot-item">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6l7-3z" /></svg>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M12 3l7 3v5c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6l7-3z" />
+            </svg>
             Xác thực Admin 2 lớp
           </span>
         </div>
@@ -839,8 +956,19 @@
       <section class="form-pane">
         <div class="brand">
           <div class="logo" aria-hidden="true">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 7c-3-2-8-1-8 5 0 5 3 9 6 9 1 0 1.5-.5 2-.5s1 .5 2 .5c3 0 6-4 6-9 0-6-5-7-8-5z" />
+            <svg
+              width="28"
+              height="28"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.1"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path
+                d="M12 7c-3-2-8-1-8 5 0 5 3 9 6 9 1 0 1.5-.5 2-.5s1 .5 2 .5c3 0 6-4 6-9 0-6-5-7-8-5z"
+              />
               <path d="M12 7c0-2 1-4 3-5" />
             </svg>
           </div>
@@ -853,15 +981,45 @@
         <!-- Bước 1: tên đăng nhập + mật khẩu -->
         <form id="f1" novalidate>
           <div class="tabs" role="tablist" aria-label="Loại tài khoản">
-            <button type="button" class="tab" role="tab" id="tab-user" aria-selected="true" data-tab="user">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <button
+              type="button"
+              class="tab"
+              role="tab"
+              id="tab-user"
+              aria-selected="true"
+              data-tab="user"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
                 <circle cx="12" cy="8" r="4" />
                 <path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
               </svg>
               Người dùng
             </button>
-            <button type="button" class="tab" role="tab" id="tab-admin" aria-selected="false" data-tab="admin">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <button
+              type="button"
+              class="tab"
+              role="tab"
+              id="tab-admin"
+              aria-selected="false"
+              data-tab="admin"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
                 <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" />
                 <path d="M9 12l2 2 4-4" />
               </svg>
@@ -870,40 +1028,111 @@
           </div>
 
           <p class="note" id="adminNote" hidden>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
               <rect x="3" y="5" width="18" height="14" rx="2" />
               <path d="M3 7l9 6 9-6" />
             </svg>
-            <span>Tài khoản Admin cần thêm <b>mã 6 số</b> gửi về email để xác nhận.</span>
+            <span
+              >Tài khoản Admin cần thêm <b>mã 6 số</b> gửi về email để xác
+              nhận.</span
+            >
           </p>
 
           <div class="field">
             <label for="u">Tên đăng nhập</label>
             <div class="input-wrap has-lead">
-              <svg class="lead-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg
+                class="lead-ico"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
                 <circle cx="12" cy="8" r="4" />
                 <path d="M5 20c0-3.5 3.1-5.5 7-5.5s7 2 7 5.5" />
               </svg>
-              <input id="u" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Nhập tên đăng nhập" required />
+              <input
+                id="u"
+                autocomplete="username"
+                autocapitalize="none"
+                spellcheck="false"
+                placeholder="Nhập tên đăng nhập"
+                required
+              />
             </div>
           </div>
 
           <div class="field">
             <label for="p">Mật khẩu</label>
             <div class="input-wrap has-lead has-trail">
-              <svg class="lead-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg
+                class="lead-ico"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
                 <rect x="4" y="11" width="16" height="10" rx="2.5" />
                 <path d="M8 11V7.5a4 4 0 0 1 8 0V11" />
               </svg>
-              <input id="p" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu" required />
-              <button type="button" class="eye" id="eye" aria-label="Hiện mật khẩu" aria-pressed="false">
-                <svg id="eyeShow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <input
+                id="p"
+                type="password"
+                autocomplete="current-password"
+                placeholder="Nhập mật khẩu"
+                required
+              />
+              <button
+                type="button"
+                class="eye"
+                id="eye"
+                aria-label="Hiện mật khẩu"
+                aria-pressed="false"
+              >
+                <svg
+                  id="eyeShow"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
                   <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" />
                   <circle cx="12" cy="12" r="3" />
                 </svg>
-                <svg id="eyeHide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-                  <path d="M17.94 17.94A10.9 10.9 0 0 1 12 19c-6 0-10-7-10-7a18.5 18.5 0 0 1 5.06-5.94" />
-                  <path d="M9.9 4.24A10.7 10.7 0 0 1 12 5c6 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19" />
+                <svg
+                  id="eyeHide"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                  hidden
+                >
+                  <path
+                    d="M17.94 17.94A10.9 10.9 0 0 1 12 19c-6 0-10-7-10-7a18.5 18.5 0 0 1 5.06-5.94"
+                  />
+                  <path
+                    d="M9.9 4.24A10.7 10.7 0 0 1 12 5c6 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19"
+                  />
                   <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
                   <path d="M2 2l20 20" />
                 </svg>
@@ -921,16 +1150,33 @@
         <!-- Bước 2 (chỉ admin): nhập mã email -->
         <form id="f2" novalidate hidden>
           <div class="otp-badge" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
               <rect x="3" y="5" width="18" height="14" rx="2.5" />
               <path d="M3 7.5l9 6 9-6" />
             </svg>
           </div>
           <h2>Nhập mã xác nhận</h2>
-          <p class="lead">Đã gửi mã 6 số tới <b id="mail"></b>. Mã có hiệu lực trong 5 phút.</p>
+          <p class="lead">
+            Đã gửi mã 6 số tới <b id="mail"></b>. Mã có hiệu lực trong 5 phút.
+          </p>
           <div class="field">
             <label for="code">Mã xác nhận 6 chữ số</label>
-            <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="••••••" required />
+            <input
+              id="code"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              maxlength="6"
+              pattern="[0-9]*"
+              placeholder="••••••"
+              required
+            />
           </div>
           <button class="btn admin" id="go2" type="submit">
             <span class="spin"></span>
@@ -939,7 +1185,9 @@
           <p class="err" id="e2" role="alert"></p>
           <div class="row">
             <button type="button" class="link" id="back">← Quay lại</button>
-            <button type="button" class="link" id="resend" disabled>Gửi lại mã</button>
+            <button type="button" class="link" id="resend" disabled>
+              Gửi lại mã
+            </button>
           </div>
         </form>
       </section>
@@ -947,13 +1195,25 @@
 
     <script>
       const $ = (id) => document.getElementById(id);
-      let tab = "user", pending = "", timer = 0;
+      let tab = "user",
+        pending = "",
+        timer = 0;
 
       const post = async (url, body) => {
-        const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-        return { ok: r.ok, status: r.status, j: await r.json().catch(() => ({})) };
+        const r = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        return {
+          ok: r.ok,
+          status: r.status,
+          j: await r.json().catch(() => ({})),
+        };
       };
-      const busy = (btn, on) => { btn.disabled = on; };
+      const busy = (btn, on) => {
+        btn.disabled = on;
+      };
       const setMsg = (el, text, isOk = false) => {
         el.classList.toggle("ok", isOk);
         el.textContent = text;
@@ -962,22 +1222,33 @@
       function setTab(t) {
         tab = t;
         $("shell").dataset.mode = t;
-        for (const b of document.querySelectorAll(".tab")) b.setAttribute("aria-selected", b.dataset.tab === t);
+        for (const b of document.querySelectorAll(".tab"))
+          b.setAttribute("aria-selected", b.dataset.tab === t);
         $("adminNote").hidden = t !== "admin";
         $("go1").classList.toggle("admin", t === "admin");
-        $("go1t").textContent = t === "admin" ? "Tiếp tục · nhận mã email" : "Đăng nhập";
+        $("go1t").textContent =
+          t === "admin" ? "Tiếp tục · nhận mã email" : "Đăng nhập";
         setMsg($("e1"), "");
       }
-      document.querySelectorAll(".tab").forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
-      $("tab-user").parentElement.addEventListener("keydown", (e) => {   // mũi tên đổi tab
-        if (e.key === "ArrowLeft" || e.key === "ArrowRight") { setTab(tab === "user" ? "admin" : "user"); $("tab-" + tab).focus(); }
+      document
+        .querySelectorAll(".tab")
+        .forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
+      $("tab-user").parentElement.addEventListener("keydown", (e) => {
+        // mũi tên đổi tab
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+          setTab(tab === "user" ? "admin" : "user");
+          $("tab-" + tab).focus();
+        }
       });
 
       $("eye").onclick = () => {
         const show = $("p").type === "password";
         $("p").type = show ? "text" : "password";
         $("eye").setAttribute("aria-pressed", show);
-        $("eye").setAttribute("aria-label", show ? "Ẩn mật khẩu" : "Hiện mật khẩu");
+        $("eye").setAttribute(
+          "aria-label",
+          show ? "Ẩn mật khẩu" : "Hiện mật khẩu",
+        );
         $("eyeShow").hidden = show;
         $("eyeHide").hidden = !show;
       };
@@ -987,51 +1258,94 @@
         const btn = $("resend");
         btn.disabled = true;
         const tick = () => {
-          if (sec <= 0) { clearInterval(timer); btn.disabled = false; btn.textContent = "Gửi lại mã"; return; }
-          btn.textContent = "Gửi lại sau " + sec + "s"; sec--;
+          if (sec <= 0) {
+            clearInterval(timer);
+            btn.disabled = false;
+            btn.textContent = "Gửi lại mã";
+            return;
+          }
+          btn.textContent = "Gửi lại sau " + sec + "s";
+          sec--;
         };
-        tick(); timer = setInterval(tick, 1000);
+        tick();
+        timer = setInterval(tick, 1000);
       }
       function showStep(n) {
-        $("f1").hidden = n !== 1; $("f2").hidden = n !== 2;
-        if (n === 2) { $("code").value = ""; setMsg($("e2"), ""); $("code").focus(); }
-        else { clearInterval(timer); $("u").focus(); }
+        $("f1").hidden = n !== 1;
+        $("f2").hidden = n !== 2;
+        if (n === 2) {
+          $("code").value = "";
+          setMsg($("e2"), "");
+          $("code").focus();
+        } else {
+          clearInterval(timer);
+          $("u").focus();
+        }
       }
 
       $("f1").onsubmit = async (e) => {
         e.preventDefault();
-        const username = $("u").value.trim(), password = $("p").value;
-        if (!username || !password) { setMsg($("e1"), "Vui lòng nhập tên đăng nhập và mật khẩu"); return; }
-        setMsg($("e1"), ""); busy($("go1"), true);
+        const username = $("u").value.trim(),
+          password = $("p").value;
+        if (!username || !password) {
+          setMsg($("e1"), "Vui lòng nhập tên đăng nhập và mật khẩu");
+          return;
+        }
+        setMsg($("e1"), "");
+        busy($("go1"), true);
         try {
           const r = await post("/api/login", { username, password, tab });
-          if (!r.ok) { setMsg($("e1"), r.j.error || "Đăng nhập thất bại"); return; }
+          if (!r.ok) {
+            setMsg($("e1"), r.j.error || "Đăng nhập thất bại");
+            return;
+          }
           if (r.j.step === "otp") {
-            pending = r.j.pending; $("mail").textContent = r.j.email || "email admin";
-            showStep(2); countdown(30);
+            pending = r.j.pending;
+            $("mail").textContent = r.j.email || "email admin";
+            showStep(2);
+            countdown(30);
           } else location = r.j.role === "admin" ? "/admin" : "/";
-        } catch { setMsg($("e1"), "Không kết nối được máy chủ"); }
-        finally { busy($("go1"), false); }
+        } catch {
+          setMsg($("e1"), "Không kết nối được máy chủ");
+        } finally {
+          busy($("go1"), false);
+        }
       };
 
-      $("code").oninput = () => { $("code").value = $("code").value.replace(/\D/g, "").slice(0, 6); };
+      $("code").oninput = () => {
+        $("code").value = $("code").value.replace(/\D/g, "").slice(0, 6);
+      };
       $("f2").onsubmit = async (e) => {
         e.preventDefault();
         const code = $("code").value;
-        if (code.length !== 6) { setMsg($("e2"), "Mã gồm 6 chữ số"); return; }
-        setMsg($("e2"), ""); busy($("go2"), true);
+        if (code.length !== 6) {
+          setMsg($("e2"), "Mã gồm 6 chữ số");
+          return;
+        }
+        setMsg($("e2"), "");
+        busy($("go2"), true);
         try {
           const r = await post("/api/login/verify", { pending, code });
-          if (r.ok) { location = "/admin"; return; }
+          if (r.ok) {
+            location = "/admin";
+            return;
+          }
           setMsg($("e2"), r.j.error || "Mã không đúng");
-          if (r.status === 410) setTimeout(() => showStep(1), 1800);   // hết hạn / sai quá nhiều
-        } catch { setMsg($("e2"), "Không kết nối được máy chủ"); }
-        finally { busy($("go2"), false); }
+          if (r.status === 410) setTimeout(() => showStep(1), 1800); // hết hạn / sai quá nhiều
+        } catch {
+          setMsg($("e2"), "Không kết nối được máy chủ");
+        } finally {
+          busy($("go2"), false);
+        }
       };
       $("resend").onclick = async () => {
         setMsg($("e2"), "");
         const r = await post("/api/login/resend", { pending });
-        setMsg($("e2"), r.ok ? "Đã gửi lại mã mới" : r.j.error || "Không gửi lại được", r.ok);
+        setMsg(
+          $("e2"),
+          r.ok ? "Đã gửi lại mã mới" : r.j.error || "Không gửi lại được",
+          r.ok,
+        );
         if (r.ok) countdown(30);
       };
       $("back").onclick = () => showStep(1);
