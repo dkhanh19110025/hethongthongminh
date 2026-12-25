@@ -6,29 +6,16 @@ let CATS = [];
 
 async function get(url) {
   const r = await fetch(url);
-  if (r.status === 401) location = "/login";
   return r.json();
 }
 
 async function post(url, body) {
   const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
-  if (r.status === 401) location = "/login";
   return { ok: r.ok, j: await r.json().catch(() => ({})) };
 }
 
 const catLabel = (id) => (CATS.find((c) => c.name === id) || { label: id || "?" }).label;
 const catColor = (id) => (CATS.find((c) => c.name === id) || { color: "#94a3b8" }).color;
-
-async function loadMe() {
-  const me = await get("/api/me");
-  $("who").innerHTML = `${esc(me.user)} <span class="badge ${me.role === "admin" ? "admin" : ""}">${me.role === "admin" ? "Admin" : "Người dùng"}</span>`;
-  return me;
-}
-
-async function logout() {
-  await post("/api/logout");
-  location = "/login";
-}
 
 function bars(el, rows, label, color) {
   const max = Math.max(1, ...rows.map((r) => r.n));

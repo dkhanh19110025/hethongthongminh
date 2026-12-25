@@ -1,4 +1,4 @@
-/* Giao diện sáng, hiện đại cho trang quản lý (admin) — đồng bộ với login.html và phanloai.html */
+/* Giao diện trang quản lý, đồng bộ với trang điều khiển robot */
 :root {
   --bg: #f4fbf6;
   --surface: #ffffff;
@@ -14,11 +14,6 @@
   --emerald-deep: #059669;
   --emerald-soft: #ecfdf5;
   --emerald-line: #a7f3d0;
-
-  --citrus: #f97316;
-  --citrus-deep: #ea580c;
-  --citrus-soft: #fff7ed;
-  --citrus-line: #fed7aa;
 
   --ok: #059669;
   --ok-bg: #ecfdf5;
@@ -125,45 +120,6 @@ h1, h2, h3 {
   font-size: 12px;
   color: var(--muted);
   font-weight: 500;
-}
-
-.who {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  font-size: 13.5px;
-  color: var(--text-soft);
-}
-
-.user-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: var(--surface-soft);
-  border: 1px solid var(--line);
-  font-weight: 600;
-  color: var(--text);
-}
-
-.badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 9px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  font-weight: 700;
-  background: var(--emerald-soft);
-  color: var(--emerald-deep);
-  border: 1px solid var(--emerald-line);
-}
-
-.badge.admin {
-  background: var(--citrus-soft);
-  color: var(--citrus-deep);
-  border-color: var(--citrus-line);
 }
 
 /* ---- Main Layout ---- */
@@ -635,12 +591,6 @@ button:hover, .btn:hover {
 .btn.robot:hover {
   background: #d1fae5;
   border-color: #6ee7b7;
-}
-
-.btn.logout:hover {
-  background: var(--bad-bg);
-  border-color: var(--bad-line);
-  color: var(--bad);
 }
 
 .muted {

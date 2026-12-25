@@ -834,7 +834,7 @@
             >Táo · Chanh · Không phải quả — ESP32-S3 · 6 DOF · Camera USB</small
           >
         </h1>
-        <div id="navr"></div>
+        <nav id="navr"><a href="/admin">Trang quản lý</a></nav>
       </div>
       <div class="hdr-bar">
         <div class="conn">
@@ -1989,30 +1989,6 @@
       loadCameras();
       refresh();
       setInterval(refresh, 500);
-    </script>
-    <script>
-      // Thanh phải: tên người dùng, link trang quản lý (chỉ admin), đăng xuất
-      fetch("/api/me")
-        .then((r) => r.json())
-        .then((me) => {
-          const n = document.getElementById("navr");
-          if (me.role === "admin") {
-            const a = document.createElement("a");
-            a.href = "/admin";
-            a.textContent = "🛠️ Trang quản lý";
-            n.append(a, " · ");
-          }
-          n.append(me.user + " · ");
-          const o = document.createElement("a");
-          o.href = "#";
-          o.textContent = "Đăng xuất";
-          o.onclick = async (e) => {
-            e.preventDefault();
-            await fetch("/api/logout", { method: "POST" });
-            location = "/login";
-          };
-          n.append(o);
-        });
     </script>
   </body>
 </html>

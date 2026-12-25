@@ -1,4 +1,4 @@
-"""PostgreSQL (quan ly bang pgAdmin 4): nguoi dung (users) + su kien nhan dien/gap (events).
+"""PostgreSQL (quan ly bang pgAdmin 4): su kien nhan dien/gap (events).
 Ket noi qua bien moi truong DATABASE_URL, vi du: postgresql://postgres:MATKHAU@localhost:5432/phanloai
 """
 import os
@@ -6,7 +6,6 @@ from contextlib import closing
 
 import psycopg2
 from psycopg2.extras import RealDictCursor
-from werkzeug.security import check_password_hash, generate_password_hash
 
 _ENV = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
 if os.path.exists(_ENV):                       # doc KEY=VALUE tu file .env (khong ghi de bien moi truong co san)
@@ -16,10 +15,6 @@ if os.path.exists(_ENV):                       # doc KEY=VALUE tu file .env (kho
             os.environ.setdefault(_k.strip(), _v.strip().strip('"'))
 
 DSN = os.environ.get("DATABASE_URL", "postgresql://postgres@localhost:5432/phanloai")
-ROLES = ("admin", "viewer")
-# Tai khoan co dinh (viewer = "nguoi dung"). Admin con phai nhap ma gui ve email.
-FIXED_USERS = (("duykhanh", "123456789", "admin"), ("nhom6", "123456789", "viewer"))
-IntegrityError = psycopg2.IntegrityError
 _COLS = ("id, to_char(ts,'YYYY-MM-DD HH24:MI:SS') AS ts, category, model_class, zone, conf, e, "
          'r AS "R", action, result')
 
@@ -35,21 +30,6 @@ def init():
     """Tao bang neu chua co (giong schema.sql). Database 'phanloai' phai tao san trong pgAdmin."""
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "schema.sql"), encoding="utf-8") as f:
         _run(f.read())
-    for name, pw, role in FIXED_USERS:          # tai khoan co dinh: moi lan khoi dong dat lai dung mat khau nay
-        _run("INSERT INTO users(username,pw_hash,role) VALUES(%s,%s,%s) "
-             "ON CONFLICT (username) DO UPDATE SET pw_hash=EXCLUDED.pw_hash, role=EXCLUDED.role",
-             (name, generate_password_hash(pw), role))
-
-
-def add_user(username, password, role):
-    _run("INSERT INTO users(username,pw_hash,role) VALUES(%s,%s,%s)",
-         (username, generate_password_hash(password), role))
-
-
-def check_login(username, password):
-    """Tra ve role neu dung, nguoc lai None."""
-    rows = _run("SELECT pw_hash, role FROM users WHERE username=%s", (username,))
-    return rows[0]["role"] if rows and check_password_hash(rows[0]["pw_hash"], password) else None
 
 
 def add_event(cat, cls, zone, conf, e, R, action):

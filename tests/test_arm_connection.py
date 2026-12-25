@@ -17,10 +17,8 @@ class ArmConnectionTests(unittest.TestCase):
         self.enterContext(patch.multiple(
             app, serial_conn=self.conn, last_pong=time.time(), job_epoch=0,
             job={"stage": "IDLE", "note": ""}, config=dict(app.DEFAULT_CONFIG),
-            add_log=Mock(), _save_json=Mock(),
-            sessions={"test": {"exp": time.time() + 60, "role": "admin"}}))
+            add_log=Mock(), _save_json=Mock()))
         self.client = app.app.test_client()
-        self.client.set_cookie("token", "test")
 
     def test_live_uart_does_not_mean_ready_and_stop_cannot_clear_pca_fault(self):
         app.on_esp32_message("ERROR:PCA9685 khong tra loi @0x40 (SDA=10, SCL=11)")

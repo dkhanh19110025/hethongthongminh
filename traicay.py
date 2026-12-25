@@ -15,12 +15,8 @@ import cv2
 import numpy as np
 import serial
 import serial.tools.list_ports
-import hmac
-import secrets
-import smtplib
-from email.message import EmailMessage
 
-from flask import Flask, Response, g, jsonify, redirect, render_template, request
+from flask import Flask, Response, jsonify, redirect, render_template, request
 
 import db
 
@@ -1386,161 +1382,6 @@ def fail(msg: str, code: int = 400):
     return jsonify({"success": False, "error": msg}), code
 
 
-# ---- Dang nhap + phan quyen: admin = moi thao tac; viewer = chi xem (GET) ----
-SESSION_TTL = 12 * 3600
-ADMIN_ONLY = ("/admin", "/dashboard", "/api/users", "/api/events", "/api/stats-db")   # chi admin (khop theo tien to)
-sessions: Dict[str, Dict[str, Any]] = {}      # shortcut: trong bo nho, mat khi khoi dong lai server
-
-
-@app.before_request
-def guard():
-    p = request.path
-    if p in ("/login", "/api/login", "/api/login/verify", "/api/login/resend"):
-        return None
-    s = sessions.get(request.cookies.get("token", ""))
-    if not s or s["exp"] < time.time():
-        if p.startswith(("/api/", "/video")):
-            return fail("Chưa đăng nhập", 401)
-        return redirect("/login")
-    g.sess = s
-    if s["role"] != "admin" and p.startswith(ADMIN_ONLY):    # "nguoi dung" dung trang dieu khien, khong vao trang quan ly
-        return fail("Chỉ admin mới dùng được", 403) if p.startswith("/api/") else redirect("/")
-    return None
-
-
-@app.route("/login")
-def login_page():
-    return render_template("login.html")
-
-
-# ---- Admin phai nhap ma 6 so gui ve email (ADMIN_EMAIL) moi vao duoc; "nguoi dung" (viewer) dang nhap thuong ----
-OTP_TTL, OTP_MAX_TRIES, OTP_RESEND_S = 300, 5, 30
-otp_pending: Dict[str, Dict[str, Any]] = {}      # trong bo nho, het han sau 5 phut
-
-
-def send_admin_otp(code: str) -> None:
-    """Gui ma ve ADMIN_EMAIL qua SMTP (cau hinh trong .env). Loi cau hinh -> RuntimeError."""
-    env = os.environ.get
-    user, pw, to = env("SMTP_USER", ""), env("SMTP_PASS", ""), env("ADMIN_EMAIL", "")
-    if not (user and pw and to):
-        raise RuntimeError("Chưa cấu hình email: điền SMTP_USER, SMTP_PASS, ADMIN_EMAIL trong file .env")
-    msg = EmailMessage()
-    msg["Subject"], msg["From"], msg["To"] = "Mã đăng nhập Admin - Robot phân loại trái cây", user, to
-    msg.set_content(f"Mã đăng nhập Admin của bạn: {code}\n\nMã có hiệu lực {OTP_TTL // 60} phút. "
-                    "Nếu không phải bạn đăng nhập, hãy bỏ qua email này và đổi mật khẩu.")
-    host, port = env("SMTP_HOST", "smtp.gmail.com"), int(env("SMTP_PORT", "587"))
-    if port == 465:
-        with smtplib.SMTP_SSL(host, port, timeout=15) as srv:
-            srv.login(user, pw)
-            srv.send_message(msg)
-    else:
-        with smtplib.SMTP(host, port, timeout=15) as srv:
-            srv.starttls()
-            srv.login(user, pw)
-            srv.send_message(msg)
-
-
-def _issue_otp(pending: str, username: str) -> Optional[str]:
-    """Tao + gui ma. Tra ve None neu OK, nguoc lai thong bao loi."""
-    code = f"{secrets.randbelow(10 ** 6):06d}"
-    try:
-        send_admin_otp(code)
-    except RuntimeError as ex:
-        return str(ex)
-    except Exception as ex:
-        print(f"[Email] Lỗi gửi mã: {ex}")
-        return "Không gửi được email (kiểm tra SMTP_USER / SMTP_PASS trong .env, Gmail cần Mật khẩu ứng dụng)"
-    now = time.time()
-    for k in [k for k, v in otp_pending.items() if v["exp"] < now]:
-        otp_pending.pop(k, None)
-    otp_pending[pending] = {"user": username, "code": code, "exp": now + OTP_TTL, "tries": 0, "sent": now}
-    return None
-
-
-def _mask_email(e: str) -> str:
-    name, _, dom = e.partition("@")
-    return (name[:1] + "***@" + dom) if dom else ""
-
-
-def _start_session(user: str, role: str):
-    token = secrets.token_urlsafe(32)
-    sessions[token] = {"user": user, "role": role, "exp": time.time() + SESSION_TTL}
-    resp = jsonify({"success": True, "role": role})
-    resp.set_cookie("token", token, max_age=SESSION_TTL, httponly=True, samesite="Strict")
-    return resp
-
-
-@app.route("/api/login", methods=["POST"])
-def api_login():
-    d = request.get_json(silent=True) or {}
-    name = str(d.get("username", "")).strip()
-    role = db.check_login(name, str(d.get("password", "")))
-    if not role:
-        return fail("Sai tên đăng nhập hoặc mật khẩu", 401)
-    if d.get("tab") == "admin":
-        if role != "admin":
-            return fail("Tài khoản này không phải admin", 403)
-        pending = secrets.token_urlsafe(24)
-        err = _issue_otp(pending, name)
-        if err:
-            return fail(err, 502)
-        return jsonify({"success": True, "step": "otp", "pending": pending,
-                        "email": _mask_email(os.environ.get("ADMIN_EMAIL", ""))})
-    if role == "admin":                   # admin khong duoc vao bang tab thuong (se bo qua ma email)
-        return fail("Admin phải đăng nhập ở tab Admin (cần mã gửi về email)", 403)
-    return _start_session(name, role)
-
-
-@app.route("/api/login/verify", methods=["POST"])
-def api_login_verify():
-    d = request.get_json(silent=True) or {}
-    key = str(d.get("pending", ""))
-    p = otp_pending.get(key)
-    if not p or p["exp"] < time.time():
-        otp_pending.pop(key, None)
-        return fail("Mã đã hết hạn, hãy đăng nhập lại", 410)
-    p["tries"] += 1
-    if p["tries"] > OTP_MAX_TRIES:
-        otp_pending.pop(key, None)
-        return fail("Nhập sai quá nhiều lần, hãy đăng nhập lại", 410)
-    if not hmac.compare_digest(p["code"], str(d.get("code", "")).strip()):
-        return fail(f"Mã không đúng (còn {OTP_MAX_TRIES - p['tries']} lần thử)", 401)
-    otp_pending.pop(key, None)
-    return _start_session(p["user"], "admin")
-
-
-@app.route("/api/login/resend", methods=["POST"])
-def api_login_resend():
-    key = str((request.get_json(silent=True) or {}).get("pending", ""))
-    p = otp_pending.get(key)
-    if not p or p["exp"] < time.time():
-        return fail("Phiên đã hết hạn, hãy đăng nhập lại", 410)
-    wait = OTP_RESEND_S - (time.time() - p["sent"])
-    if wait > 0:
-        return fail(f"Chờ {int(wait) + 1} giây rồi gửi lại", 429)
-    err = _issue_otp(key, p["user"])
-    return fail(err, 502) if err else ok()
-
-
-@app.route("/api/logout", methods=["POST"])
-def api_logout():
-    sessions.pop(request.cookies.get("token", ""), None)
-    return ok()
-
-
-@app.route("/api/users", methods=["POST"])
-def api_add_user():
-    d = request.get_json(silent=True) or {}
-    name, pw, role = str(d.get("username", "")).strip(), str(d.get("password", "")), d.get("role")
-    if not name or len(pw) < 8 or role not in db.ROLES:
-        return fail("Cần username, mật khẩu ≥ 8 ký tự, role admin|viewer")
-    try:
-        db.add_user(name, pw, role)
-    except db.IntegrityError:
-        return fail("Tên đăng nhập đã tồn tại", 409)
-    return ok()
-
-
 def _dates():
     since, until = request.args.get("since") or None, request.args.get("until") or None
     date = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -1595,15 +1436,8 @@ def api_stats_db():
         return fail(str(ex))
 
 
-@app.route("/api/me")
-def api_me():
-    return jsonify({"user": g.sess["user"], "role": g.sess["role"]})
-
-
 @app.route("/admin")
 def admin_page():
-    if g.sess["role"] != "admin":
-        return redirect("/dashboard")
     return render_template("admin.html")
 
 

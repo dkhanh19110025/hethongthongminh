@@ -4,7 +4,7 @@ Chạy: `pip install -r requirements.txt` → `python traicay.py` → mở http:
 
 **Database (PostgreSQL, quản lý bằng pgAdmin 4):** trong pgAdmin tạo database `phanloai`, rồi sửa mật khẩu trong file `.env` (dòng `DATABASE_URL=...`, app tự đọc khi chạy). App tự tạo bảng từ `schema.sql` (hoặc dán file đó vào Query Tool của pgAdmin).
 
-**Đăng nhập:** 2 tài khoản cố định (tạo lại mỗi lần khởi động, khai báo ở `FIXED_USERS` trong `db.py`): `nhom6` (Người dùng, vào `/`: trang điều khiển với 2 camera và kịch bản gắp/thả) và `duykhanh` (Admin, vào `/admin` sau khi nhập mã 6 số gửi về email `ADMIN_EMAIL` trong `.env`). Trang `/admin` có: dashboard, quản lý danh mục, thiết bị, lịch sử, báo cáo (CSV / in PDF); admin vẫn mở được `/` để điều khiển.
+Mở `/` để điều khiển robot hoặc chọn **Trang quản lý** để vào `/admin`. Cả hai trang đều truy cập trực tiếp. Trang quản lý có dashboard, danh mục, thiết bị, lịch sử và báo cáo (CSV hoặc in PDF).
 
 ## 3 nhóm
 
